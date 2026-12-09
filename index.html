@@ -99,7 +99,7 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 
 /* ── лоток вводу ── */
 .dock{padding:4px 8px calc(8px + var(--sab))}
-.kb .dock{padding-bottom:8px}
+.kb .dock,.short .dock{padding-bottom:8px}
 .composer{display:flex;align-items:flex-end;gap:8px;background:var(--n200);border-radius:12px;box-shadow:var(--shadow-tray);padding:6px 6px 6px 14px}
 .composer textarea{flex:1;min-width:0;border:0;outline:0;background:none;resize:none;font-size:17px;line-height:24px;padding:8px 0;max-height:120px;caret-color:var(--accent)}
 .composer textarea::placeholder{color:var(--n600)}
@@ -173,6 +173,13 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .notes::placeholder{color:var(--n600)}
 .diag{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font-size:12px;background:var(--n0);border-radius:4px;padding:10px 12px;margin-top:8px}
 @media (min-width:700px){.sheet{align-items:center}.sheet-in{border-radius:12px;max-height:min(760px,calc(100vh - 48px))}.sheet-head::before{display:none}.sheet-head h2{margin:0}.btn,.chip{cursor:pointer}.btn:hover{border-color:var(--n700)}.btn--primary:hover{background:var(--accent-hover)}.icon-btn:hover{background:var(--n200);color:var(--n900)}}
+
+/* ── розміри екранів ── */
+@media (max-width:359px){.top{padding-left:12px}.log{padding:8px 12px 12px;gap:14px}.msg .txt{font-size:16px;line-height:24px}.msg--me{max-width:92%}.composer textarea{font-size:16px}.hero .word{font-size:28px}.mark--xl{font-size:15px}.splash-in{padding-left:calc(14px + var(--sal));padding-right:calc(14px + var(--sar))}.sheet-body{padding-left:14px;padding-right:14px}.pill{max-width:40vw;overflow:hidden;text-overflow:ellipsis}}
+@media (max-height:520px){.top{min-height:40px;padding-top:0;padding-bottom:0}.icon-btn{height:40px}.log{gap:12px;padding-bottom:8px}.hero{min-height:96px;gap:12px}.hero .word{font-size:24px}.mark--xl{font-size:12px}.splash-in{gap:10px;padding-top:calc(12px + var(--sat));padding-bottom:calc(12px + var(--sab))}.composer textarea{max-height:72px}.sheet-in{max-height:calc(var(--vh,100vh) - 8px)}.empty{gap:8px;font-size:14px}}
+@media (min-width:700px){#app{max-width:780px}.log{padding:16px 24px 20px;gap:20px}.msg--me{max-width:72%}.dock{padding-left:16px;padding-right:16px;padding-bottom:calc(16px + var(--sab))}.top{padding-left:24px;padding-right:16px;min-height:56px}.status{padding-left:28px}.splash-in{max-width:480px;justify-content:center}.hero{flex:none;min-height:0;padding:48px 0 40px}}
+@media (min-width:1400px){#app{max-width:880px}.msg .txt{font-size:18px;line-height:28px}.composer textarea{font-size:18px}}
+@media (min-width:700px) and (max-height:520px){.hero{padding:8px 0}}
 
 </style>
 </head>
@@ -290,7 +297,7 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 (async function () {
 'use strict';
 /* ═════════ ЧАТ · локальний співрозмовник (лише текст) ═════════ */
-const BUILD = '10.12 00:48';
+const BUILD = '10.12 00:57';
 const CONFIG = {
   // GGUF для llama.cpp: рахує на процесорі, ваги лежать в оперативці один раз
   brains: {
@@ -304,11 +311,11 @@ const CONFIG = {
 const BRAINS = ['g1b'];   // від найважчого до найлегшого
 const LANGS = ['uk', 'en', 'ru'];
 const LNAME = { uk: 'UK', en: 'EN', ru: 'RU' };
-// Характер: чіткий помічник — пряма відповідь по темі, сухий тон, «не знаю» замість вигадок.
+// Характер: чіткий помічник. Інструкція коротка: модель 1B довгу виконує гірше й довше читає.
 const PROMPT = {
-  ru: 'Ты точный помощник. Отвечай строго по теме вопроса: первой же фразой дай прямой ответ, затем, если нужно, коротко поясни. Тон нейтральный и деловой: без шуток, без болтовни, без вступлений, без пересказа вопроса и без оценок вроде «отличный вопрос». Длина зависит от вопроса: на простой — одно-три предложения, на сложный — развёрнуто; шаги и перечни оформляй нумерованным списком. Уточняющий вопрос задавай только тогда, когда без него ответить нельзя, и только один. Если не знаешь ответа или не уверен в фактах, прямо скажи «не знаю» и ничего не выдумывай. Учитывай предыдущие реплики разговора. На приветствие ответь одной короткой фразой. Без смайликов. Отвечай по-русски.',
-  uk: 'Ти точний помічник. Відповідай строго по темі питання: першою ж фразою дай пряму відповідь, потім, якщо треба, коротко поясни. Тон нейтральний і діловий: без жартів, без балачок, без вступів, без переказу питання і без оцінок на кшталт «чудове питання». Довжина залежить від питання: на просте — одне-три речення, на складне — розгорнуто; кроки й переліки оформлюй нумерованим списком. Уточнювальне питання став лише тоді, коли без нього відповісти неможливо, і лише одне. Якщо не знаєш відповіді або не певен у фактах, прямо скажи «не знаю» і нічого не вигадуй. Зважай на попередні репліки розмови. На привітання відповідай однією короткою фразою. Без смайликів. Відповідай українською.',
-  en: "You are a precise assistant. Answer strictly on the topic of the question: give the direct answer in the first sentence, then explain briefly if needed. Neutral, businesslike tone: no jokes, no small talk, no preamble, no restating the question, no praise like 'great question'. Length depends on the question: one to three sentences for a simple one, a fuller answer for a complex one; use a numbered list for steps. Ask a clarifying question only when you cannot answer without it, and only one. If you do not know or are not sure of the facts, say 'I don't know' and do not make anything up. Take the earlier messages into account. Reply to a greeting with one short phrase. No emoji. Reply in English.",
+  ru: 'Ты помощник. Отвечай по существу вопроса: сначала прямой ответ, затем краткое пояснение, если оно нужно. Тон нейтральный, без шуток, вступлений и смайликов. На простой вопрос — одно-три предложения, на сложный — подробнее, шаги нумерованным списком. Всегда давай содержательный ответ; «не знаю» говори только о фактах, которых действительно не знаешь, и не выдумывай их. Уточняй, только если без этого ответить нельзя. Учитывай прошлые реплики. Отвечай по-русски.',
+  uk: 'Ти помічник. Відповідай по суті питання: спершу пряма відповідь, потім коротке пояснення, якщо воно потрібне. Тон нейтральний, без жартів, вступів і смайликів. На просте питання — одне-три речення, на складне — докладніше, кроки нумерованим списком. Завжди давай змістовну відповідь; «не знаю» кажи лише про факти, яких справді не знаєш, і не вигадуй їх. Уточнюй, лише якщо без цього відповісти неможливо. Зважай на попередні репліки. Відповідай українською.',
+  en: "You are an assistant. Answer the question itself: the direct answer first, then a brief explanation if needed. Neutral tone, no jokes, no preamble, no emoji. One to three sentences for a simple question, more detail for a complex one, steps as a numbered list. Always give a substantive answer; say 'I don't know' only about facts you really lack, and never invent them. Ask for clarification only when you cannot answer without it. Take earlier messages into account. Reply in English.",
 };
 const ABOUT = { ru: 'Что ты знаешь о собеседнике:', uk: 'Що ти знаєш про співрозмовника:', en: 'What you know about the user:' };
 
@@ -340,20 +347,28 @@ applyTheme();
 /* ───── в'юпорт і клавіатура ───── */
 const app = $('#app');
 const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const IOS_APP = () => standalone() && /iP(hone|ad|od)/.test(navigator.userAgent);
+const screenH = () => (matchMedia('(orientation: landscape)').matches ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height));
+let maxH = 0;
 function fitViewport() {
-  const vv = window.visualViewport, de = document.documentElement;
-  // на весь екран iOS занижує висоту вікна на смугу статусу — беремо справжню висоту екрана
-  let full = Math.max(window.innerHeight, de.clientHeight);
-  if (standalone() && /iP(hone|ad|od)/.test(navigator.userAgent)) full = Math.max(full, matchMedia('(orientation: landscape)').matches ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height));
-  const kb = !!vv && vv.height < full - 150;   // клавіатура відкрита
-  de.style.setProperty('--vh', (kb ? vv.height : full) + 'px');
+  const vv = window.visualViewport, de = document.documentElement, full = window.innerHeight;
+  maxH = Math.max(maxH, full);
+  const kb = (!!vv && vv.height < full - 150) || maxH - full > 150;   // клавіатура відкрита
+  de.style.setProperty('--vh', (kb && vv ? Math.min(vv.height, full) : full) + 'px');
   de.classList.toggle('kb', kb);
-  app.style.transform = kb && vv.offsetTop ? 'translateY(' + vv.offsetTop + 'px)' : '';
-  if (kb && typeof log !== 'undefined') scrollDown(true);
+  // iOS «з домашнього екрана» буває віддає вікно, коротше за екран: знизу мертва смуга, туди малювати не можна — тож хоч не додаємо свій відступ
+  de.classList.toggle('short', !kb && IOS_APP() && screenH() - full > 20);
+  app.style.transform = kb && vv && vv.offsetTop ? 'translateY(' + vv.offsetTop + 'px)' : '';
+}
+function remeasure() { // після клавіатури iOS лишає вікно стиснутим; перемикання display змушує його переміряти
+  if (!IOS_APP() || document.activeElement === inp) return;
+  if (screenH() - window.innerHeight <= 4) return fitViewport();
+  const pos = log.scrollTop; app.style.display = 'none'; void app.offsetHeight; app.style.display = ''; log.scrollTop = pos;
+  maxH = 0; fitViewport(); setTimeout(fitViewport, 300);
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
 window.addEventListener('resize', fitViewport);
-window.addEventListener('orientationchange', () => setTimeout(fitViewport, 250));
+window.addEventListener('orientationchange', () => { maxH = 0; setTimeout(fitViewport, 250); setTimeout(fitViewport, 700); });
 
 /* ───── знак: три крапки «друкує», одна горить ───── */
 const brand = { setMode(m) { const c = 'mark' + (m === 'think' ? ' is-think' : m === 'write' ? ' is-write' : ''); $('#mark').className = c; $('#st-mark').className = c + ' mark--sm'; } };
@@ -387,11 +402,11 @@ const LLM = {
     await LLM.w.loadModelFromUrl(BR().url, { n_ctx: BR().n_ctx, n_parallel: 1, n_gpu_layers: 0, progressCallback: onProgress });
   },
   run(fn) { const pr = LLM.q.then(fn, fn); LLM.q = pr.catch(() => {}); return pr; },
-  generate(messages, onText, signal, maxTokens, onRead) {
+  generate(messages, onText, signal, maxTokens, onRead, temp) {
     return LLM.run(async () => {
       const g = CONFIG.gen;
       const it = await LLM.w.createChatCompletion({ messages, stream: true, abortSignal: signal, max_tokens: maxTokens || g.max_tokens,
-        temperature: g.temperature, top_k: g.top_k, top_p: g.top_p, penalty_repeat: g.penalty_repeat, cache_prompt: true, return_progress: true,
+        temperature: temp || g.temperature, top_k: g.top_k, top_p: g.top_p, penalty_repeat: g.penalty_repeat, cache_prompt: true, return_progress: true,
         chat_template_kwargs: { enable_thinking: false } });
       let text = '';
       for await (const ch of it) {
@@ -664,33 +679,39 @@ function buildMessages(lang) {
   return out;
 }
 function setStatus(text) { $('#status').hidden = !text; if (text) $('#st-text').textContent = text; }
-function interrupt() { if (cur) { cur.cancelled = true; try { cur.ac.abort(); } catch (e) { /* вже */ } } }
+function interrupt() { if (cur) { cur.cancelled = true; try { cur.ac.abort(); } catch (e) { /* вже */ } if (cur.stop) cur.stop(); } }
 async function reply(lang) {
   const bm = { role: 'assistant', text: '', ts: Date.now(), lang };
   const el = addMsg(bm, true), txt = el.querySelector('.txt');
   const me = { cancelled: false, ac: new AbortController() };
+  const stopped = new Promise((res) => { me.stop = () => res(null); });   // «Стоп» діє одразу, навіть поки модель ще читає питання
+  const t0 = Date.now(); let stText = 'Шевелю звивинами…';
+  const tick = setInterval(() => { if (!bm.text && !me.cancelled) setStatus(stText + ' ' + Math.round((Date.now() - t0) / 1000) + ' с'); }, 1000);
   cur = me; F.gen = true; syncControls(); markLast();
-  setStatus('Шевелю звивинами…'); brand && brand.setMode('think');
+  setStatus(stText); brand && brand.setMode('think');
   const onText = (piece) => {
     if (me.cancelled) return;
     if (!bm.text) { setStatus('Строчу…'); brand && brand.setMode('write'); }
     bm.text += piece.replace(/[\p{Extended_Pictographic}‍️]/gu, ''); txt.textContent = bm.text.replace(/^\s+/, ''); scrollDown();
   };
-  const onRead = (pr) => { if (!bm.text && pr > 0 && pr < 1) setStatus('Перечитую розмову… ' + Math.round(pr * 100) + '%'); };
+  const onRead = (pr) => { if (!bm.text && pr > 0 && pr < 1) stText = 'Читаю… ' + Math.round(pr * 100) + '%'; else if (pr >= 1) stText = 'Шевелю звивинами…'; };
   LS.set('stage', 'gen');
   let tps = 0, failed = false;
   try {
     let r;
+    const ask = (temp) => { const gp = LLM.generate(buildMessages(lang), onText, me.ac.signal, 0, onRead, temp); gp.catch(() => {}); return Promise.race([gp, stopped]); };
     for (const attempt of [0, 1, 2]) { // якщо розмова не влазить у контекст моделі — відкидаємо старі репліки й пробуємо ще
-      try { r = await LLM.generate(buildMessages(lang), onText, me.ac.signal, 0, onRead); break; }
+      try { r = await ask(0); break; }
       catch (e) { if (attempt === 2 || !/context|exceed/i.test(String(e && e.message))) throw e; fitWindow(true); }
     }
+    for (let n = 0; n < 2 && r && !bm.text.trim() && !me.cancelled; n++) { bm.text = ''; r = await ask(0.8); }   // модель змовчала — питаємо ще раз, сміливіше
+    if (!r) r = { tps: 0 };
     tps = r.tps;
   } catch (e) {
     if (!(me.cancelled || (e && e.name === 'AbortError') || /abort/i.test(String(e && e.message)))) { failed = true; addSys('Мозок збойнув: ' + ((e && e.message) || e)); }
   }
   LS.set('stage', null);
-  txt.classList.remove('caret'); setStatus(''); brand && brand.setMode('idle');
+  clearInterval(tick); txt.classList.remove('caret'); setStatus(''); brand && brand.setMode('idle');
   bm.text = bm.text.trim();
   if (bm.text) { txt.textContent = bm.text; msgs.push(bm); DB.add(bm); el.querySelector('.t').textContent = hhmm(bm.ts) + (tps ? ' · ' + tps.toFixed(1) + ' ток/с' : '') + (me.cancelled ? ' · перебито' : ''); addSpeak(bm); }
   else { el.remove(); if (!failed && !me.cancelled) addSys('Відповіді не вийшло. Спробуй переформулювати.'); }
@@ -723,6 +744,8 @@ function syncControls() {
 }
 function autosize() { inp.style.height = 'auto'; inp.style.height = Math.min(120, inp.scrollHeight) + 'px'; }
 inp.addEventListener('input', () => { autosize(); syncControls(); });
+inp.addEventListener('focus', () => { setTimeout(() => { fitViewport(); scrollDown(true); }, 350); });
+inp.addEventListener('blur', () => { setTimeout(remeasure, 180); setTimeout(fitViewport, 600); });
 inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSend(); } });
 function doSend() {
   const t = inp.value.trim(); if (!t || btnSend.disabled || F.gen) return;
@@ -835,7 +858,7 @@ async function enterChat() {
 })();
 
 /* ───── СТАРТ ───── */
-emptyState(); fitViewport(); setTimeout(fitViewport, 400); drawRows(); syncControls();
+emptyState(); fitViewport(); setTimeout(remeasure, 500); drawRows(); syncControls();
 
 try {
   if (typeof DecompressionStream === 'undefined') throw new Error('браузер застарий: нема DecompressionStream');
