@@ -288,6 +288,7 @@ button{-webkit-appearance:none;appearance:none;touch-action:manipulation}
     <p class="note" id="boot-note"></p>
     <div class="actions">
       <button id="boot-go" class="k8-btn k8-btn--primary" hidden>Затягнути</button>
+      <button id="boot-noears" class="k8-btn k8-btn--line" hidden>Без вух</button>
       <button id="boot-skip" class="k8-btn k8-btn--ghost" hidden>до балачки</button>
     </div>
   </div>
@@ -306,6 +307,7 @@ button{-webkit-appearance:none;appearance:none;touch-action:manipulation}
 
     <div class="group">
       <span class="k8-label">Голос</span>
+      <label class="k8-check k8-switch"><input type="checkbox" id="sw-ears"><i></i><span>Голосовий ввід (вуха)</span></label>
       <label class="k8-check k8-switch"><input type="checkbox" id="sw-speak"><i></i><span>Озвучувати відповіді</span></label>
       <label class="k8-check k8-switch"><input type="checkbox" id="sw-barge"><i></i><span>Перебивати голосом</span></label>
       <div id="opt-voices" class="group"></div>
@@ -321,7 +323,9 @@ button{-webkit-appearance:none;appearance:none;touch-action:manipulation}
           <button id="cache-check" class="k8-btn k8-btn--line">↻ Перевірити</button>
           <button id="cache-fetch" class="k8-btn k8-btn--line" hidden>↓ Докачати</button>
           <button id="cache-wipe" class="k8-btn k8-btn--ghost">стерти моделі</button>
+          <button id="cache-diag-btn" class="k8-btn k8-btn--ghost">діагностика</button>
         </div>
+        <p class="note" id="cache-diag" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;user-select:text;-webkit-user-select:text"></p>
       </div>
       <span class="k8-panel-side"></span>
       <div class="k8-panel-bot"><span>╰</span><span class="k8-fill"></span><span>╯</span></div>
@@ -467,7 +471,7 @@ const LS = {
 // розробницький гак: localStorage['balachka.dev'] = {"host":"…","llm":{"id":"…"}} — свої дзеркала моделей
 (function merge(dst, src) { for (const k in src) { if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && dst[k]) merge(dst[k], src[k]); else dst[k] = src[k]; } })(CONFIG, LS.get('dev', {}));
 
-const S = Object.assign({ lang: 'auto', speak: true, barge: true, theme: 'night', device: 'auto', free: false }, LS.get('settings', {}));
+const S = Object.assign({ lang: 'auto', ears: true, speak: true, barge: true, theme: 'night', device: 'auto', free: false }, LS.get('settings', {}));
 S.voice = Object.assign({ uk: 'auto', en: 'auto', ru: 'auto' }, S.voice || {});
 S.free = false;
 const saveS = () => LS.set('settings', S);
@@ -746,7 +750,7 @@ const piperWanted = () => LANGS.filter((l) => voiceMode(l) === 'piper');
 function missing() {
   const out = [];
   if (!I.llm.cached && I.llm.state !== 'ready') out.push(['llm', llmFile()[1]]);
-  if (!I.stt.cached && I.stt.state !== 'ready') out.push(['stt', sttBytes()]);
+  if (S.ears && !I.stt.cached && I.stt.state !== 'ready') out.push(['stt', sttBytes()]);
   for (const l of piperWanted()) if (!I.piper[l].cached && I.piper[l].state !== 'ready') out.push(['piper-' + l, piperBytes(l)]);
   return out;
 }
@@ -769,7 +773,7 @@ function rowsHtml() {
   let h = '';
   h += row('рушій ONNX', I.engine.state === 'ready' ? '<span class="g-ok">●</span> вшитий · ' + (DEV.device === 'webgpu' ? 'WebGPU' : 'WASM') : I.engine.state === 'error' ? '<span class="g-bad">▲</span> не завівся' : '<span class="g-warn">◐</span> розпаковую', I.engine.state === 'loading');
   h += row('мозок ' + CONFIG.llm.name, valHtml(I.llm, llmFile()[1]), I.llm.state === 'loading');
-  h += row('вуха ' + CONFIG.stt.name, valHtml(I.stt, sttBytes()), I.stt.state === 'loading');
+  h += row('вуха ' + CONFIG.stt.name, S.ears ? valHtml(I.stt, sttBytes()) : '<span class="g-off">○</span> вимкнено', I.stt.state === 'loading');
   for (const l of LANGS) {
     const m = voiceMode(l);
     let v;
@@ -804,10 +808,13 @@ function onProgress(m) {
 /* ───── завантаження моделей ───── */
 async function loadLLM() {
   I.llm.state = 'loading'; I.llm.loaded = 0; I.llm.total = 0; drawRows();
+  LS.set('stage', 'llm');
   try {
     await brain.load('load-llm', 'llm', { device: DEV.device, dtype: DEV.dtype });
+    LS.set('stage', null);
     I.llm.state = 'ready'; I.llm.cached = true; drawRows(); return true;
   } catch (e) {
+    LS.set('stage', null);
     if (DEV.device === 'webgpu') {
       DEV.device = 'wasm'; DEV.dtype = 'q8'; DEV.fell = true;
       I.llm.state = 'idle'; await refreshCache();
@@ -820,8 +827,9 @@ async function loadLLM() {
 }
 async function loadSTT() {
   I.stt.state = 'loading'; I.stt.loaded = 0; I.stt.total = 0; drawRows();
-  try { await brain.load('load-stt', 'stt'); I.stt.state = 'ready'; I.stt.cached = true; drawRows(); return true; }
-  catch (e) { I.stt.state = 'error'; I.stt.err = String(e.message || e); drawRows(); return false; }
+  LS.set('stage', 'stt');
+  try { await brain.load('load-stt', 'stt'); LS.set('stage', null); I.stt.state = 'ready'; I.stt.cached = true; drawRows(); return true; }
+  catch (e) { LS.set('stage', null); I.stt.state = 'error'; I.stt.err = String(e.message || e); drawRows(); return false; }
 }
 async function loadPiper(lang) {
   const it = I.piper[lang];
@@ -836,26 +844,27 @@ async function loadPiper(lang) {
 }
 function bootNote(html, bad) { const n = $('#boot-note'); n.innerHTML = html; n.classList.toggle('k8-danger', !!bad); }
 
-let pumping = false;
+let pumping = false, crashMode = false;
 async function loadAll() { // вантажить усе потрібне: з кешу або з мережі
   if (pumping) return; pumping = true;
-  $('#boot-go').hidden = true; drawRows();
+  $('#boot-go').hidden = true; $('#boot-noears').hidden = true; crashMode = false; drawRows();
   try { if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist(); } catch (e) { /* байдуже */ }
   for (const l of piperWanted()) loadPiper(l); // окремий воркер — паралельно
   let ok = I.llm.state === 'ready' || await loadLLM();
-  if (ok && I.stt.state !== 'ready') await loadSTT();
+  if (ok && S.ears && I.stt.state !== 'ready') await loadSTT();
   pumping = false;
   await refreshCache();
   if (ok) { if (!F.chat) enterChat(); else syncControls(); }
   else bootButtons();
 }
 function bootButtons() {
+  if (crashMode) return;
   const need = missing();
   const go = $('#boot-go'), skip = $('#boot-skip');
   skip.hidden = I.llm.state !== 'ready';
   if (I.llm.state === 'error') {
     go.hidden = false; go.textContent = 'Ще раз';
-    bootNote('Мозок не завантажився: ' + esc(I.llm.err.slice(0, 160)) + (navigator.onLine ? '' : ' · Мережі нема.'), true);
+    bootNote('Мозок не завантажився: ' + esc(I.llm.err.slice(0, 500)) + (navigator.onLine ? '' : ' · Мережі нема.'), true);
     $('#boot-meta').textContent = 'збій';
     return;
   }
@@ -868,6 +877,15 @@ function bootButtons() {
   } else { go.hidden = true; $('#boot-meta').textContent = 'усе в кеші'; }
 }
 
+async function diag() {
+  let st = '';
+  try { const e = await navigator.storage.estimate(); st = MB(e.usage || 0) + ' із ' + MB(e.quota || 0); } catch (e) { st = '?'; }
+  const errs = [['мозок', I.llm.err], ['вуха', I.stt.err]].concat(LANGS.map((l) => ['Piper ' + l, I.piper[l].err])).filter((x) => x[1]).map((x) => x[0] + ': ' + x[1]).join(' | ');
+  return ['БАЛАЧКА діагностика', 'UA: ' + navigator.userAgent, 'WebGPU: ' + (DEV.gpu ? 'є' : 'нема') + ', f16: ' + (DEV.f16 ? 'є' : 'нема') + ', мозок на: ' + DEV.device + '/' + DEV.dtype + (DEV.fell ? ' (запасний)' : ''),
+    'RAM: ' + (navigator.deviceMemory || '?') + ' ГБ, екран: ' + innerWidth + 'x' + innerHeight + ', PWA: ' + (matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'так' : 'ні'),
+    'кеш: ' + st + ', мозок ' + (I.llm.cached ? 'є' : 'нема') + '/' + I.llm.state + ', вуха ' + (I.stt.cached ? 'є' : 'нема') + '/' + I.stt.state,
+    'падіння: ' + (LS.get('lastCrash', '') || 'не було'), 'помилки: ' + (errs || 'нема')].join('\n');
+}
 /* ───── IndexedDB: історія ───── */
 const DB = {
   db: null,
@@ -1240,7 +1258,7 @@ function drawSheet() {
   radios($('#opt-theme'), 'theme', [['night', 'Ніч'], ['paper', 'Папір']], S.theme, (v) => { S.theme = v; saveS(); applyTheme(); });
   radios($('#opt-device'), 'device', [['auto', 'Авто (WebGPU → WASM)'], ['wasm', 'Лише WASM']], S.device, (v) => { S.device = v; saveS(); location.reload(); });
   $('#dev-note').textContent = (DEV.gpu ? 'WebGPU є' + (DEV.f16 ? '' : ', але без shader-f16') : 'WebGPU нема') + ' · зараз мозок на ' + (DEV.device === 'webgpu' ? 'WebGPU' : 'WASM') + (DEV.fell ? ' (запасний хід)' : '') + '. Зміна перезапускає застосунок.';
-  $('#sw-speak').checked = S.speak; $('#sw-barge').checked = S.barge;
+  $('#sw-speak').checked = S.speak; $('#sw-barge').checked = S.barge; $('#sw-ears').checked = S.ears;
   const vb = $('#opt-voices'); vb.innerHTML = '';
   for (const l of LANGS) {
     const d = document.createElement('div'); d.className = 'vrow';
@@ -1257,6 +1275,15 @@ $('#sw-barge').addEventListener('change', (e) => { S.barge = e.target.checked; s
 $('#btn-menu').addEventListener('click', () => { drawSheet(); refreshCache(); $('#sheet').hidden = false; });
 $('#sheet-x').addEventListener('click', () => { $('#sheet').hidden = true; });
 $('#cache-check').addEventListener('click', refreshCache);
+$('#cache-diag-btn').addEventListener('click', async () => {
+  const t = await diag(); const n = $('#cache-diag'); n.textContent = t; n.hidden = false;
+  try { await navigator.clipboard.writeText(t); $('#cache-diag-btn').textContent = '✓ Скопійовано'; setTimeout(() => { $('#cache-diag-btn').textContent = 'діагностика'; }, 2500); } catch (e) { /* покажемо текстом */ }
+});
+$('#sw-ears').addEventListener('change', async (e) => {
+  S.ears = e.target.checked; saveS(); await refreshCache();
+  if (S.ears && I.stt.cached && I.stt.state !== 'ready' && I.llm.state === 'ready') { await loadSTT(); syncControls(); }
+});
+$('#boot-noears').addEventListener('click', () => { S.ears = false; saveS(); bootNote('Гаразд, без вух: лише текст і озвучка. Увімкнути назад — «☰ → Голос».'); loadAll(); });
 $('#cache-fetch').addEventListener('click', () => { loadAll(); });
 $('#cache-wipe').addEventListener('click', async () => {
   const b = $('#cache-wipe');
@@ -1282,7 +1309,7 @@ async function enterChat() {
   log.innerHTML = '';
   if (!msgs.length) emptyState(); else msgs.slice(-200).forEach((m) => addMsg(m));
   syncControls(); refreshBot(); fitViewport();
-  if (I.stt.state === 'error') addSys('Вуха не завантажились (' + I.stt.err.slice(0, 80) + '). Текстом — працює; голосовий ввід — після докачки в «☰ → Кеш».');
+  if (I.stt.state === 'error') addSys('Вуха не завантажились: ' + I.stt.err.slice(0, 400) + ' · Текстом — працює; голосовий ввід — після докачки в «☰ → Кеш».');
 }
 
 /* ───── анімація обличчя ───── */
@@ -1366,7 +1393,15 @@ try {
 }
 if (!sysVoices.length) { await sleep(700); loadVoices(); }
 await refreshCache();
-if (missing().length === 0) { $('#boot-meta').textContent = 'усе в кеші · прокидаюсь'; bootNote('Мережа не потрібна: прогріваю моделі з кешу.'); loadAll(); }
+const crashed = LS.get('stage', null);
+if (crashed) {
+  LS.set('stage', null); LS.set('lastCrash', crashed + ' @ ' + new Date().toISOString().slice(0, 16));
+  crashMode = true;
+  $('#boot-meta').textContent = 'минулого разу впало';
+  bootNote('▲ Минулого разу сторінка впала, коли я вантажив ' + (crashed === 'stt' ? 'вуха (Whisper)' : 'мозок') + '. Найчастіше це брак оперативки у вкладці. Закрий інші вкладки й застосунки та спробуй ще раз' + (crashed === 'stt' ? ' — або стартуй без вух: текст і озвучка працюватимуть.' : ' — або перемкни рушій на «Лише WASM» у налаштуваннях.'), true);
+  const go = $('#boot-go'); go.hidden = false; go.textContent = 'Ще раз';
+  $('#boot-noears').hidden = false;
+} else if (missing().length === 0) { $('#boot-meta').textContent = 'усе в кеші · прокидаюсь'; bootNote('Мережа не потрібна: прогріваю моделі з кешу.'); loadAll(); }
 else bootButtons();
 })();
 
