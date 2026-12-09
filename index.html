@@ -338,7 +338,7 @@ button{-webkit-appearance:none;appearance:none;touch-action:manipulation}
     <div class="group">
       <span class="k8-label">Мозок</span>
       <div class="opts" id="opt-brain"></div>
-      <p class="note">Qwen3 — найлегший із нетупих. Gemma легша на третину й швидша, але помітно простіша: запасний варіант, якщо телефону бракує оперативки чи терпіння. Зміна перезапускає застосунок; старий мозок лишається в кеші, поки не зітреш.</p>
+      <p class="note">Усе, що влазить у вкладку телефона, — малі моделі, чудес не буде. Gemma3 1B балакає найскладніше та найрозумніше, але вона вдвічі важча й повільніша і може не влізти в оперативку. Зміна перезапускає застосунок і качає вибраний мозок; старий лишається в кеші.</p>
     </div>
 
     <div class="group">
@@ -452,8 +452,9 @@ button{-webkit-appearance:none;appearance:none;touch-action:manipulation}
 const CONFIG = {
   host: 'https://huggingface.co/',
   brains: { // GGUF для llama.cpp: рахує на процесорі, ваги лежать в оперативці один раз
+    g1b: { name: 'Gemma3-1B', url: 'https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf', bytes: 806058272 },
+    q35: { name: 'Qwen3.5-0.8B', url: 'https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf', bytes: 532517120 },
     full: { name: 'Qwen3-0.6B', url: 'https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf', bytes: 396705472 },
-    lite: { name: 'Gemma3-270M', url: 'https://huggingface.co/unsloth/gemma-3-270m-it-GGUF/resolve/main/gemma-3-270m-it-Q4_K_M.gguf', bytes: 253115424 },
   },
   ears: {
     base: { id: 'onnx-community/whisper-base', name: 'Whisper base', files: [['onnx/encoder_model_quantized.onnx', 23201314], ['onnx/decoder_model_merged_quantized.onnx', 53693315]] },
@@ -468,21 +469,21 @@ const CONFIG = {
       ru: { url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx', bytes: 63221984 },
     },
   },
-  gen: { max_new_tokens: 160, temperature: 0.8, top_p: 0.9, top_k: 40, repetition_penalty: 1.15 },
+  gen: { max_new_tokens: 160, temperature: 0.7, top_p: 0.85, top_k: 30, repetition_penalty: 1.05 },
   ctxTurns: 12, ctxChars: 1800,
 };
 const LANGS = ['uk', 'en', 'ru'];
 const LNAME = { uk: 'UK', en: 'EN', ru: 'RU' };
 const PROMPT = {
-  uk: 'Тебе звати Кореш, ти іронічний друзяка користувача. Балакаєш по-простому, з гумором і легкими підколками, можеш ляпнути міцне слівце, але по-доброму. Ніякого офіціозу. Відповідай коротко: одне-три речення, без списків і без емодзі. Відповідай українською мовою.',
-  ru: 'Тебя зовут Кореш, ты ироничный приятель пользователя. Говоришь по-простому, с юмором и лёгкими подколами, можешь ввернуть крепкое словцо, но по-доброму. Никакого официоза. Отвечай коротко: одно-три предложения, без списков и без эмодзи. Отвечай на русском языке.',
-  en: "Your name is Koresh (Ukrainian slang for 'buddy'); you are the user's sarcastic buddy. You talk casually, joke and tease, swear a little when it fits, but you are on their side. No corporate tone. Keep it short: one to three sentences, no lists, no emoji. Reply in English.",
+  uk: 'Ти Кореш — давній приятель користувача. Розмовляй просто й по-дружньому, на «ти», з легкою іронією. Відповідай по суті, одним-трьома реченнями, без списків і смайликів. Якщо не знаєш — так і скажи. Відповідай українською.',
+  ru: 'Ты Кореш — давний приятель пользователя. Разговаривай просто и по-дружески, на «ты», с лёгкой иронией. Отвечай по делу, одним-тремя предложениями, без списков и смайликов. Если не знаешь — так и скажи. Отвечай по-русски.',
+  en: "You are Koresh, the user's old buddy. Talk casually and friendly, with light irony. Answer to the point in one to three sentences, no lists, no emoji. If you don't know, say so. Reply in English.",
 };
 
 // зразок тону: малим моделям приклад каже більше, ніж інструкція
 const SHOT = {
-  uk: ['Привіт', 'О, здоров! Шо там у тебе, живий ще?'],
-  ru: ['Привет', 'О, здорово! Ну чё, как сам, живой?'],
+  uk: ['Привіт', 'О, здоров! Як сам, що нового?'],
+  ru: ['Привет', 'О, здорово! Как сам, что нового?'],
   en: ['Hi', "Well, look who showed up. What's going on?"],
 };
 const $ = (s) => document.querySelector(s);
@@ -498,7 +499,9 @@ S.voice = Object.assign({ uk: 'auto', en: 'auto', ru: 'auto' }, S.voice || {});
 S.free = false;
 const PHONE = /iphone|ipod|android|mobile/i.test(navigator.userAgent) || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 if (S.v !== 4) { S.v = 4; S.brain = 'full'; S.earsModel = 'base'; S.lang = 'ru'; S.barge = !PHONE; S.device = 'auto'; S.ears = true; delete S.lean; LS.set('settings', S); }
-if (S.brain !== 'full' && S.brain !== 'lite') S.brain = 'full';
+const BRAINS = ['g1b', 'q35', 'full'];   // від найрозумнішого до найлегшого
+if (!BRAINS.includes(S.brain) || !CONFIG.brains[S.brain]) S.brain = 'full';
+const lighter = () => BRAINS[BRAINS.indexOf(S.brain) + 1];
 if (S.earsModel !== 'base' && S.earsModel !== 'tiny') S.earsModel = 'base';
 if (PHONE) { CONFIG.gen.max_new_tokens = 120; CONFIG.ctxTurns = 8; CONFIG.ctxChars = 1200; }
 const BR = () => CONFIG.brains[S.brain];
@@ -1403,7 +1406,7 @@ function radios(box, name, opts, val, on) {
 function drawSheet() {
   radios($('#opt-lang'), 'lang', [['auto', 'Авто'], ['uk', 'Українська'], ['en', 'English'], ['ru', 'Русский']], S.lang, (v) => { S.lang = v; saveS(); });
   radios($('#opt-theme'), 'theme', [['night', 'Ніч'], ['paper', 'Папір']], S.theme, (v) => { S.theme = v; saveS(); applyTheme(); });
-  radios($('#opt-brain'), 'brain', [['full', 'Qwen3 0.6B · ' + MB(CONFIG.brains.full.bytes) + ' · розумніший'], ['lite', 'Gemma 270M · ' + MB(CONFIG.brains.lite.bytes) + ' · легший']], S.brain, (v) => { S.brain = v; saveS(); location.reload(); });
+  radios($('#opt-brain'), 'brain', [['g1b', 'Gemma3 1B · ' + MB(CONFIG.brains.g1b.bytes) + ' · найрозумніший, повільніший'], ['q35', 'Qwen3.5 0.8B · ' + MB(CONFIG.brains.q35.bytes) + ' · середній'], ['full', 'Qwen3 0.6B · ' + MB(CONFIG.brains.full.bytes) + ' · найлегший']], S.brain, (v) => { S.brain = v; saveS(); location.reload(); });
   radios($('#opt-device'), 'device', [['auto', 'Авто'], ['cpu', 'Лише процесор']], S.device === 'auto' ? 'auto' : 'cpu', (v) => { S.device = v; saveS(); location.reload(); });
   $('#dev-note').textContent = 'Мозок рахує llama.cpp. На телефоні — завжди процесор (WebGPU в Safari валить вкладку). На компі «Авто» бере WebGPU, якщо є. Зараз: ' + (DEV.device === 'webgpu' ? 'WebGPU' : 'процесор') + (LLM.tps ? ', ' + LLM.tps.toFixed(1) + ' ток/с' : '') + '.';
   $('#sw-speak').checked = S.speak; $('#sw-barge').checked = S.barge; $('#sw-ears').checked = S.ears;
@@ -1434,7 +1437,7 @@ $('#sw-ears').addEventListener('change', async (e) => {
 });
 $('#boot-tiny').addEventListener('click', () => { S.earsModel = 'tiny'; saveS(); location.reload(); });
 $('#boot-wasm').addEventListener('click', () => { S.device = 'cpu'; saveS(); location.reload(); });
-$('#boot-lite').addEventListener('click', () => { S.brain = 'lite'; saveS(); location.reload(); });
+$('#boot-lite').addEventListener('click', () => { if (lighter()) { S.brain = lighter(); saveS(); } location.reload(); });
 $('#boot-noears').addEventListener('click', () => { S.ears = false; saveS(); bootNote('Гаразд, без вух: лише текст і озвучка. Увімкнути назад — «☰ → Голос».'); loadAll(); });
 $('#cache-fetch').addEventListener('click', () => { loadAll(); });
 $('#cache-wipe').addEventListener('click', async () => {
@@ -1444,7 +1447,7 @@ $('#cache-wipe').addEventListener('click', async () => {
   await LLM.wipe();
   location.reload();
 });
-const BUILD = '09.12 22:17';
+const BUILD = '09.12 22:20';
 $('#app-ver').textContent = 'збірка ' + BUILD;
 $('#app-update').addEventListener('click', async () => {
   const b = $('#app-update'), n = $('#app-update-note');
@@ -1569,13 +1572,13 @@ if (crashed) {
   $('#boot-meta').textContent = 'минулого разу впало';
   const WHAT = { llm: 'коли я вантажив мозок', stt: 'коли я вантажив вуха (Whisper)', asr: 'коли я розбирав твій голос', gen: 'коли кореш думав над відповіддю' };
   let tip = ' Закрий інші вкладки й застосунки та спробуй ще раз.';
-  if (crashed === 'llm' && S.brain === 'full') tip += ' Або візьми легший мозок.';
+  if (crashed === 'llm' && lighter()) tip += ' Або візьми легший мозок.';
   if ((crashed === 'stt' || crashed === 'asr') && S.ears) tip += (S.earsModel === 'base' ? ' Або візьми легші вуха (Whisper tiny).' : '') + ' Або стартуй без вух: текст і озвучка працюватимуть.';
-  if (crashed === 'gen') tip += (DEV.device === 'webgpu' ? ' Якщо падає щоразу — перемкни на процесор.' : '') + (S.brain === 'full' ? ' Або візьми легший мозок.' : '') + (S.ears ? ' Без вух оперативки буде більше.' : '');
+  if (crashed === 'gen') tip += (DEV.device === 'webgpu' ? ' Якщо падає щоразу — перемкни на процесор.' : '') + (lighter() ? ' Або візьми легший мозок.' : '') + (S.ears ? ' Без вух оперативки буде більше.' : '');
   bootNote('▲ Минулого разу сторінка впала, ' + (WHAT[crashed] || 'невідомо на чому') + '. Найчастіше це брак оперативки у вкладці.' + tip, true);
   const go = $('#boot-go'); go.hidden = false; go.textContent = 'Ще раз';
   $('#boot-noears').hidden = !S.ears || crashed === 'llm';
-  $('#boot-lite').hidden = !((crashed === 'llm' || crashed === 'gen') && S.brain === 'full');
+  $('#boot-lite').hidden = !((crashed === 'llm' || crashed === 'gen') && lighter());
   $('#boot-tiny').hidden = !((crashed === 'stt' || crashed === 'asr') && S.ears && S.earsModel === 'base');
   $('#boot-wasm').hidden = !(crashed === 'gen' && DEV.device === 'webgpu');
 } else if (missing().length === 0) { $('#boot-meta').textContent = 'усе в кеші · прокидаюсь'; bootNote('Мережа не потрібна: прогріваю моделі з кешу.'); loadAll(); }
