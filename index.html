@@ -37,7 +37,7 @@
 }
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--n0);color:var(--n900);overscroll-behavior:none}
-body{font:400 15px/1.4 Onest,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;overflow:hidden;position:fixed;inset:0;font-variant-numeric:tabular-nums}
+body{font:400 15px/1.4 Onest,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;overflow:hidden;position:fixed;top:0;left:0;right:0;height:var(--vh,100%);font-variant-numeric:tabular-nums}
 button,textarea,input{font:inherit;color:inherit}
 button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 [hidden]{display:none!important}
@@ -81,7 +81,7 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .msg--bot{grid-template-columns:16px minmax(0,1fr);column-gap:8px}
 .msg--bot .who{width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:9px;box-shadow:0 0 0 3px var(--accent-tint)}
 .msg--bot .txt,.msg--bot .meta{grid-column:2}
-.msg--bot .txt:empty::after{content:"…";color:var(--n600)}
+.msg--bot .txt{min-height:26px}
 .caret::after{content:"";display:inline-block;width:2px;height:1em;margin-left:2px;vertical-align:-.15em;background:var(--accent);animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
 .msg--sys{grid-template-columns:16px minmax(0,1fr);column-gap:8px;color:var(--n700)}
@@ -99,6 +99,7 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 
 /* ── лоток вводу ── */
 .dock{padding:4px 8px calc(8px + var(--sab))}
+.kb .dock{padding-bottom:8px}
 .composer{display:flex;align-items:flex-end;gap:8px;background:var(--n200);border-radius:12px;box-shadow:var(--shadow-tray);padding:6px 6px 6px 14px}
 .composer textarea{flex:1;min-width:0;border:0;outline:0;background:none;resize:none;font-size:17px;line-height:24px;padding:8px 0;max-height:120px;caret-color:var(--accent)}
 .composer textarea::placeholder{color:var(--n600)}
@@ -135,12 +136,11 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .count{font-size:11px;color:var(--n600);letter-spacing:.04em}
 
 /* ── заставка = екран завантаження ── */
-.splash{position:fixed;inset:0;z-index:20;background:var(--n0);overflow-y:auto;-webkit-overflow-scrolling:touch;transition:opacity .32s var(--ease-out),visibility 0s .32s}
+.splash{position:fixed;top:0;left:0;right:0;height:var(--vh,100%);z-index:20;background:var(--n0);overflow-y:auto;-webkit-overflow-scrolling:touch;transition:opacity .32s var(--ease-out),visibility 0s .32s}
 .splash.is-out{opacity:0;visibility:hidden;pointer-events:none}
 .splash-in{min-height:100%;max-width:440px;margin:0 auto;padding:calc(24px + var(--sat)) calc(20px + var(--sar)) calc(24px + var(--sab)) calc(20px + var(--sal));display:flex;flex-direction:column;gap:16px}
 .hero{flex:1;min-height:200px;display:grid;place-content:center;justify-items:center;gap:22px;text-align:center}
 .hero .word{margin:0;font-size:34px;letter-spacing:.24em;padding-left:.24em}
-.hero .sub{font-size:12px;color:var(--n700);letter-spacing:.04em}
 .load{display:grid;gap:8px}
 .load-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;color:var(--n800);min-height:20px}
 .load-top span:last-child{color:var(--n700);font-size:12px;white-space:nowrap}
@@ -150,7 +150,7 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 @keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
 
 /* ── аркуш налаштувань ── */
-.sheet{position:fixed;inset:0;z-index:30;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;animation:fade .18s linear}
+.sheet{position:fixed;top:0;left:0;right:0;height:var(--vh,100%);z-index:30;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;animation:fade .18s linear}
 @keyframes fade{from{opacity:0}}
 .sheet-in{width:100%;max-width:560px;max-height:calc(var(--vh,100vh) - var(--sat) - 20px);background:var(--n100);border-radius:12px 12px 0 0;box-shadow:var(--shadow-dialog);display:flex;flex-direction:column;animation:up .22s var(--ease-out)}
 @keyframes up{from{transform:translateY(24px);opacity:0}}
@@ -204,7 +204,6 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
     <div class="hero">
       <span class="mark mark--xl is-think" id="logo" aria-hidden="true"><i></i><i></i><i></i></span>
       <div class="word">ЧАТ</div>
-      <div class="sub">локальний співрозмовник · працює без мережі</div>
     </div>
     <div class="load" id="boot-load">
       <div class="load-top"><span id="boot-phrase">Протираю очі…</span><span id="boot-num"></span></div>
@@ -227,12 +226,6 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
   <div class="sheet-in">
     <div class="sheet-head"><h2>Налаштування</h2><button id="sheet-x" class="icon-btn" aria-label="Закрити"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
     <div class="sheet-body">
-
-    <div class="group">
-      <span class="label">Мозок</span>
-      <div class="opts" id="opt-brain"></div>
-      <p class="note">Gemma3 1B — перевірений на телефоні. Qwen3.5 2B стиснутий — проба: розумніша модель, ужата до ~890 МБ; відповідає повільніше й може не влізти в оперативку вкладки. Вилетить — застосунок сам запропонує повернутись на Gemma. Зміна перезапускає застосунок і качає вибраний мозок.</p>
-    </div>
 
     <div class="group">
       <span class="label">Озвучка</span>
@@ -297,25 +290,25 @@ button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 (async function () {
 'use strict';
 /* ═════════ ЧАТ · локальний співрозмовник (лише текст) ═════════ */
-const BUILD = '10.12 00:02';
+const BUILD = '10.12 00:48';
 const CONFIG = {
   // GGUF для llama.cpp: рахує на процесорі, ваги лежать в оперативці один раз
   brains: {
-    q2x: { name: 'Qwen3.5-2B', url: 'https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-UD-IQ3_XXS.gguf', bytes: 931823872, n_ctx: 2048, ctxChars: 2600 },
+
     g1b: { name: 'Gemma3-1B', url: 'https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf', bytes: 806058272, n_ctx: 4096, ctxChars: 4200 },
 
   },
-  gen: { max_tokens: 260, temperature: 0.8, top_p: 0.92, top_k: 50, penalty_repeat: 1.08 },
+  gen: { max_tokens: 420, temperature: 0.4, top_p: 0.9, top_k: 40, penalty_repeat: 1.08 },
   notesMax: 800,
 };
-const BRAINS = ['q2x', 'g1b'];   // від найважчого до найлегшого
+const BRAINS = ['g1b'];   // від найважчого до найлегшого
 const LANGS = ['uk', 'en', 'ru'];
 const LNAME = { uk: 'UK', en: 'EN', ru: 'RU' };
-// Характер: реагувати на сказане → своя думка → одне зустрічне питання. Приклади манери — всередині інструкції, а не фальшивими репліками.
+// Характер: чіткий помічник — пряма відповідь по темі, сухий тон, «не знаю» замість вигадок.
 const PROMPT = {
-  ru: 'Ты давний приятель собеседника, живой человек с характером, а не ассистент. Говоришь на «ты», просто, с юмором и лёгкой иронией, без канцелярита и без фраз вроде «чем могу помочь». Сначала отвечай по смыслу на то, что человек сказал, потом добавь свою мысль или наблюдение и, если уместно, задай один встречный вопрос. Обычно хватает двух-четырёх предложений. Помни, о чём говорили раньше, и опирайся на это. Не знаешь — так и скажи, не выдумывай. Без списков и смайликов. Примеры твоей манеры: «Знакомо: вроде ничего не сделал, а выжат как лимон. Куда хоть мотался?», «Ну ты даёшь. И как, получилось в итоге?». Отвечай по-русски.',
-  uk: 'Ти давній приятель співрозмовника, жива людина з характером, а не асистент. Говориш на «ти», просто, з гумором і легкою іронією, без канцеляриту й без фраз на кшталт «чим можу допомогти». Спершу відповідай по суті на те, що людина сказала, потім додай свою думку чи спостереження і, якщо доречно, постав одне зустрічне питання. Зазвичай досить двох-чотирьох речень. Пам’ятай, про що говорили раніше, і спирайся на це. Не знаєш — так і скажи, не вигадуй. Без списків і смайликів. Приклади твоєї манери: «Знайомо: наче нічого не зробив, а вичавлений як лимон. Куди хоч мотався?», «Ну ти даєш. І як, вийшло врешті?». Відповідай українською.',
-  en: "You are the user's old buddy: a real person with character, not an assistant. You talk casually, with humor and light irony, and never say things like 'how can I help'. First respond to what the person actually said, then add your own thought or observation and, when it fits, ask one follow-up question. Two to four sentences is usually enough. Remember what was said earlier and build on it. If you don't know, say so; don't make things up. No lists, no emoji. Examples of your manner: 'Been there: did nothing all day and still wiped out. Where were you running around?', 'No way. So did it work out in the end?'. Reply in English.",
+  ru: 'Ты точный помощник. Отвечай строго по теме вопроса: первой же фразой дай прямой ответ, затем, если нужно, коротко поясни. Тон нейтральный и деловой: без шуток, без болтовни, без вступлений, без пересказа вопроса и без оценок вроде «отличный вопрос». Длина зависит от вопроса: на простой — одно-три предложения, на сложный — развёрнуто; шаги и перечни оформляй нумерованным списком. Уточняющий вопрос задавай только тогда, когда без него ответить нельзя, и только один. Если не знаешь ответа или не уверен в фактах, прямо скажи «не знаю» и ничего не выдумывай. Учитывай предыдущие реплики разговора. На приветствие ответь одной короткой фразой. Без смайликов. Отвечай по-русски.',
+  uk: 'Ти точний помічник. Відповідай строго по темі питання: першою ж фразою дай пряму відповідь, потім, якщо треба, коротко поясни. Тон нейтральний і діловий: без жартів, без балачок, без вступів, без переказу питання і без оцінок на кшталт «чудове питання». Довжина залежить від питання: на просте — одне-три речення, на складне — розгорнуто; кроки й переліки оформлюй нумерованим списком. Уточнювальне питання став лише тоді, коли без нього відповісти неможливо, і лише одне. Якщо не знаєш відповіді або не певен у фактах, прямо скажи «не знаю» і нічого не вигадуй. Зважай на попередні репліки розмови. На привітання відповідай однією короткою фразою. Без смайликів. Відповідай українською.',
+  en: "You are a precise assistant. Answer strictly on the topic of the question: give the direct answer in the first sentence, then explain briefly if needed. Neutral, businesslike tone: no jokes, no small talk, no preamble, no restating the question, no praise like 'great question'. Length depends on the question: one to three sentences for a simple one, a fuller answer for a complex one; use a numbered list for steps. Ask a clarifying question only when you cannot answer without it, and only one. If you do not know or are not sure of the facts, say 'I don't know' and do not make anything up. Take the earlier messages into account. Reply to a greeting with one short phrase. No emoji. Reply in English.",
 };
 const ABOUT = { ru: 'Что ты знаешь о собеседнике:', uk: 'Що ти знаєш про співрозмовника:', en: 'What you know about the user:' };
 
@@ -328,7 +321,7 @@ const LS = {
 (function merge(dst, src) { for (const k in src) { if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && dst[k]) merge(dst[k], src[k]); else dst[k] = src[k]; } })(CONFIG, LS.get('dev', {}));
 
 const S = Object.assign({ lang: 'auto', theme: 'night', notes: '', rate: 1 }, LS.get('settings', {}));
-if (S.v !== 6) { S.v = 6; S.brain = 'g1b'; LS.set('settings', S); }
+if (S.v !== 7) { S.v = 7; S.brain = 'g1b'; LS.set('settings', S); }
 if (!BRAINS.includes(S.brain)) S.brain = 'g1b';
 const saveS = () => LS.set('settings', S);
 const BR = () => CONFIG.brains[S.brain];
@@ -346,11 +339,17 @@ applyTheme();
 
 /* ───── в'юпорт і клавіатура ───── */
 const app = $('#app');
+const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 function fitViewport() {
-  const vv = window.visualViewport;
-  const h = vv ? vv.height : window.innerHeight;
-  document.documentElement.style.setProperty('--vh', h + 'px');
-  if (vv) app.style.transform = vv.offsetTop ? 'translateY(' + vv.offsetTop + 'px)' : '';
+  const vv = window.visualViewport, de = document.documentElement;
+  // на весь екран iOS занижує висоту вікна на смугу статусу — беремо справжню висоту екрана
+  let full = Math.max(window.innerHeight, de.clientHeight);
+  if (standalone() && /iP(hone|ad|od)/.test(navigator.userAgent)) full = Math.max(full, matchMedia('(orientation: landscape)').matches ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height));
+  const kb = !!vv && vv.height < full - 150;   // клавіатура відкрита
+  de.style.setProperty('--vh', (kb ? vv.height : full) + 'px');
+  de.classList.toggle('kb', kb);
+  app.style.transform = kb && vv.offsetTop ? 'translateY(' + vv.offsetTop + 'px)' : '';
+  if (kb && typeof log !== 'undefined') scrollDown(true);
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
 window.addEventListener('resize', fitViewport);
@@ -738,7 +737,7 @@ function radios(box, name, opts, val, on) {
   box.onchange = (e) => on(e.target.value);
 }
 function drawSheet() {
-  radios($('#opt-brain'), 'brain', [['g1b', 'Gemma3 1B', MB(CONFIG.brains.g1b.bytes) + ' · основний, перевірений'], ['q2x', 'Qwen3.5 2B стиснутий', MB(CONFIG.brains.q2x.bytes) + ' · проба: розумніший, повільніший']], S.brain, (v) => { S.brain = v; saveS(); location.reload(); });
+
   radios($('#opt-rate'), 'rate', [['0.85', 'Повільніше'], ['1', 'Звичайно'], ['1.2', 'Швидше']], S.rate, (v) => { S.rate = +v; saveS(); TTS.stop(); });
   if (!TTS.ok) { $('#opt-rate').hidden = true; $('#tts-note').textContent = 'Цей браузер не вміє читати вголос (нема speechSynthesis).'; }
   radios($('#opt-lang'), 'lang', [['auto', 'Як пишеш'], ['ru', 'Русский'], ['uk', 'Українська'], ['en', 'English']], S.lang, (v) => { S.lang = v; saveS(); });
@@ -761,7 +760,7 @@ async function diag() {
   return ['ЧАТ діагностика · збірка ' + BUILD, 'UA: ' + navigator.userAgent,
     'голоси: ' + (TTS.ok ? TTS.voices.length + ' (' + LANGS.map((l) => l + ':' + (TTS.voice(l) ? TTS.voice(l).name : '—')).join(', ') + ')' : 'нема') + '\n' + 'мозок: ' + BR().name + ' (llama.cpp, процесор), n_ctx ' + BR().n_ctx + ', ізоляція: ' + (self.crossOriginIsolated ? 'так' : 'ні'),
     'швидкість: відповідь ' + (LLM.tps ? LLM.tps.toFixed(1) : '?') + ' ток/с, читання ' + (LLM.pps ? LLM.pps.toFixed(0) : '?') + ' ток/с',
-    'RAM: ' + (navigator.deviceMemory || '?') + ' ГБ, екран: ' + innerWidth + 'x' + innerHeight + ', PWA: ' + (matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'так' : 'ні'),
+    'RAM: ' + (navigator.deviceMemory || '?') + ' ГБ, екран: ' + innerWidth + 'x' + innerHeight + ' (screen ' + screen.width + 'x' + screen.height + ', vv ' + (window.visualViewport ? Math.round(visualViewport.height) : '?') + ', --vh ' + getComputedStyle(document.documentElement).getPropertyValue('--vh') + ')' + ', PWA: ' + (matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'так' : 'ні'),
     'кеш: ' + st + ', мозок ' + (I.llm.cached ? 'є' : 'нема') + '/' + I.llm.state + ', реплік: ' + msgs.length + ' (у модель з ' + ctxStart + ')',
     'падіння: ' + (LS.get('lastCrash', '') || 'не було'), 'помилки: ' + (I.llm.err || 'нема')].join('\n');
 }
@@ -800,7 +799,7 @@ $('#app-update').addEventListener('click', async () => {
     location.reload();
   } catch (e) { n.textContent = 'Не вийшло: ' + (e.message || e) + '. Потрібна мережа.'; b.disabled = false; b.textContent = 'Оновити застосунок'; }
 });
-$('#boot-go').addEventListener('click', () => { bootNote('Тягну. Не закривай вкладку й не блокуй екран.'); loadAll(); });
+$('#boot-go').addEventListener('click', () => { bootNote(''); loadAll(); });
 $('#boot-lite').addEventListener('click', () => { if (lighter()) { S.brain = lighter(); saveS(); } location.reload(); });
 
 /* ───── вхід у балачку ───── */
@@ -836,7 +835,7 @@ async function enterChat() {
 })();
 
 /* ───── СТАРТ ───── */
-emptyState(); fitViewport(); drawRows(); syncControls();
+emptyState(); fitViewport(); setTimeout(fitViewport, 400); drawRows(); syncControls();
 
 try {
   if (typeof DecompressionStream === 'undefined') throw new Error('браузер застарий: нема DecompressionStream');
@@ -858,7 +857,7 @@ if (crashed) {
   bootNote('Минулого разу сторінка впала, ' + (crashed === 'llm' ? 'коли я вантажив мозок' : 'коли модель думала над відповіддю') + '. Найчастіше це брак оперативки у вкладці. Закрий інші вкладки й застосунки та спробуй ще раз.' + (lighter() ? ' Або візьми легший мозок.' : ''), true);
   const go = $('#boot-go'); go.hidden = false; go.textContent = 'Ще раз';
   $('#boot-lite').hidden = !lighter();
-} else if (I.llm.cached) { $('#boot-meta').textContent = 'усе в кеші · прокидаюсь'; bootNote('Мережа не потрібна: прогріваю мозок із кешу.'); loadAll(); }
+} else if (I.llm.cached) { $('#boot-meta').textContent = 'усе в кеші · прокидаюсь'; bootNote(''); loadAll(); }
 else bootButtons();
 })();
 
