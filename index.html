@@ -360,6 +360,12 @@ button{-webkit-appearance:none;appearance:none;touch-action:manipulation}
     </div>
 
     <div class="group">
+      <span class="k8-label">Оновлення</span>
+      <div class="actions"><button id="app-update" class="k8-btn k8-btn--line">↻ Оновити застосунок</button><span class="k8-count" id="app-ver" style="letter-spacing:.04em"></span></div>
+      <p class="note" id="app-update-note">Тягне свіжий index.html і перезапускає. Моделі, історія й налаштування лишаються на місці.</p>
+    </div>
+
+    <div class="group">
       <span class="k8-label">Як застосунок</span>
       <p class="note">iOS: «Поділитися» → «На початковий екран». Android: меню ⋯ → «Додати на головний екран». Так кеш не чиститься і все відкривається без мережі.</p>
     </div>
@@ -1023,8 +1029,9 @@ const MIC = {
     MIC.opening = (async () => {
       try {
         ensureAudio();
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
+        // iOS: спершу перемикаємо звукову сесію на «відтворення + запис», інакше Safari відмовляє в мікрофоні
         try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e2) { /* не Safari */ }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
         stream.getAudioTracks().forEach((t) => { t.onended = () => { if (MIC.stream === stream) { MIC.close(); if (S.free) MIC.open(); } }; });
         MIC.last = performance.now();
         MIC.stream = stream;
@@ -1043,6 +1050,11 @@ const MIC = {
         MIC.src.connect(MIC.node); MIC.node.connect(mute);
         return true;
       } catch (e) {
+        if (!MIC.retried && /AudioSession|category/i.test(String(e && e.message))) {
+          MIC.retried = true;
+          try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e2) { /* не Safari */ }
+          MIC.opening = null; const ok2 = await MIC.open(); MIC.retried = false; return ok2;
+        }
         addSys(e && e.name === 'NotAllowedError' ? 'Мікрофон заборонено. Дозволь у налаштуваннях браузера — і зажми ще раз.' : 'Мікрофон не завівся: ' + (e && e.message || e));
         return false;
       } finally { MIC.opening = null; }
@@ -1053,7 +1065,7 @@ const MIC = {
     if (!MIC.stream) return;
     try { MIC.stream.getTracks().forEach((t) => t.stop()); MIC.src.disconnect(); MIC.node.disconnect(); if (MIC.node.port) MIC.node.port.onmessage = null; } catch (e) { /* вже закрито */ }
     MIC.stream = null; MIC.src = null; MIC.node = null; MIC.level = 0;
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e2) { /* не Safari */ }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e2) { /* не Safari */ }
   },
   later() { clearTimeout(MIC.closeT); if (!S.free) MIC.closeT = setTimeout(() => { if (!S.free && !F.pttDown) MIC.close(); }, 120000); },
 };
@@ -1431,6 +1443,25 @@ $('#cache-wipe').addEventListener('click', async () => {
   try { await caches.delete('transformers-cache'); await caches.delete('balachka-piper-v1'); } catch (e) { /* нема */ }
   await LLM.wipe();
   location.reload();
+});
+const BUILD = '09.12 22:17';
+$('#app-ver').textContent = 'збірка ' + BUILD;
+$('#app-update').addEventListener('click', async () => {
+  const b = $('#app-update'), n = $('#app-update-note');
+  b.disabled = true; b.textContent = 'Тягну свіже…';
+  try {
+    const buildOf = (h) => { const m = h && h.match(/const BUILD = '([^']+)'/); return m ? m[1] : ''; };
+    // запит іде повз HTTP-кеш; service worker відповідає старою оболонкою, але в фоні тягне свіжу й кладе у свій кеш
+    const res = await fetch('./', { cache: 'reload' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    let fresh = buildOf(await res.text());
+    for (let i = 0; i < 10 && (!fresh || fresh === BUILD); i++) {
+      await sleep(800);
+      try { for (const k of await caches.keys()) if (k.startsWith('balachka-shell-')) { const hit = await (await caches.open(k)).match('./'); if (hit) { const b2 = buildOf(await hit.text()); if (b2 && b2 !== BUILD) fresh = b2; } } } catch (e) { break; }
+    }
+    if (!fresh || fresh === BUILD) { n.textContent = 'Свіжішої збірки на сервері нема (там теж ' + BUILD + '). GitHub Pages оновлює файл хвилину-дві після заливки.'; b.disabled = false; b.textContent = '↻ Оновити застосунок'; return; }
+    location.reload();
+  } catch (e) { n.textContent = '▲ Не вийшло: ' + (e.message || e) + '. Потрібна мережа.'; b.disabled = false; b.textContent = '↻ Оновити застосунок'; }
 });
 $('#chat-reset').addEventListener('click', () => {
   const b = $('#chat-reset');
