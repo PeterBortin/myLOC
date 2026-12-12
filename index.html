@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>АНГАР — 3D-галерея цілей</title>
+<meta name="claude:search" content="Інтерактивна 3D-галерея процедурних моделей повітряних цілей і техніки: БпЛА, крилаті та балістичні ракети, літаки, пускові установки, кораблі. Моделі обертаються у вʼюері, є мініатюри, фільтри за категоріями, режим каркаса і фігура людини для масштабу. Темний ангарний інтерфейс на three.js.">
+<style>
+:root{--bg:#121315;--panel:#18191c;--line:#2a2c30;--tx:#e6e6e3;--mut:#8b8d92;--acc:#ffb547;--acc2:#5fb4ff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--tx);font:14px/1.35 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:1fr 360px;height:100dvh}
+#view{position:relative;min-height:0}
+#c{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;left:16px;top:14px;right:16px;pointer-events:none}
+#hud .k{font:600 11px ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+#hud h1{font-size:22px;font-weight:650;margin:2px 0 4px;letter-spacing:-.01em}
+#hud .d{font:12px ui-monospace,Menlo,monospace;color:var(--mut)}
+#hud .n{color:var(--mut);font-size:12.5px;margin-top:6px;max-width:520px}
+.q{display:inline-block;margin-left:8px;padding:1px 7px;border:1px solid #6b5a2e;color:var(--acc);border-radius:10px;font:600 11px ui-monospace,monospace;vertical-align:middle}
+#ctrl{position:absolute;left:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:6px;flex-wrap:wrap}
+#ctrl button{background:rgba(24,25,28,.85);border:1px solid var(--line);color:var(--tx);padding:7px 11px;border-radius:8px;font:12px ui-monospace,monospace;cursor:pointer;backdrop-filter:blur(6px)}
+#ctrl button.on{border-color:var(--acc);color:var(--acc)}
+#side{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#brand{padding:14px 14px 8px;font:700 13px ui-monospace,monospace;letter-spacing:.2em}
+#brand span{color:var(--mut);font-weight:400;letter-spacing:.05em}
+#filters{display:flex;gap:6px;flex-wrap:wrap;padding:4px 14px 10px;border-bottom:1px solid var(--line)}
+#filters button{background:none;border:1px solid var(--line);color:var(--mut);padding:5px 9px;border-radius:14px;font-size:12px;cursor:pointer}
+#filters button.on{color:#111;background:var(--acc);border-color:var(--acc)}
+#list{overflow:auto;padding:10px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;align-content:start;grid-auto-rows:max-content;flex:1;min-height:0}
+.it{background:#1d1f22;border:1px solid var(--line);border-radius:10px;cursor:pointer;overflow:hidden;text-align:left;color:var(--tx);padding:0}
+.it.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.it .th{aspect-ratio:4/3;width:100%;display:block;background:radial-gradient(#26282c,#1b1c1f)}
+.it .nm{padding:6px 8px 8px;font-size:12px;line-height:1.25}
+.it .nm i{font-style:normal;color:var(--acc)}
+#load{position:absolute;inset:0;display:grid;place-items:center;font:12px ui-monospace,monospace;color:var(--mut);pointer-events:none}
+@media (max-width:820px){
+ #app{grid-template-columns:1fr;grid-template-rows:56dvh 1fr}
+ #side{border-left:0;border-top:1px solid var(--line)}
+ #list{grid-template-columns:repeat(3,1fr)}
+ #hud h1{font-size:18px}
+ #hud .n{display:none}
+}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="app">
+ <div id="view">
+  <canvas id="c"></canvas>
+  <div id="load">ліпимо залізяки…</div>
+  <div id="hud"><div class="k" id="hk"></div><h1 id="hn"></h1><div class="d" id="hd"></div><div class="n" id="hnote"></div></div>
+  <div id="ctrl">
+   <button id="bRot" class="on">⟳ обертання</button>
+   <button id="bMan">👤 масштаб</button>
+   <button id="bWire">▦ каркас</button>
+   <button id="bPrev">←</button><button id="bNext">→</button>
+  </div>
+ </div>
+ <aside id="side">
+  <div id="brand">АНГАР <span>· 3D-силуети цілей</span></div>
+  <div id="filters"></div>
+  <div id="list"></div>
+ </aside>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const PI=Math.PI, D=PI/180;
+/* ---------- матеріали ---------- */
+const MSM=(o)=>new THREE.MeshStandardMaterial(Object.assign({side:THREE.DoubleSide},o));
+const _mc={};
+function mat(c,r=.5,m=.35){const k=c+'|'+r+'|'+m;return _mc[k]||(_mc[k]=MSM({color:c,roughness:r,metalness:m}));}
+const C={
+ dark:mat(0x1e2023,.6,.3), tire:mat(0x141414,.95,0), hub:mat(0x3b3d3a,.6,.4),
+ glass:MSM({color:0x0f1c26,roughness:.06,metalness:.9}), nozzle:mat(0x3d3730,.35,.85),
+ metal:mat(0x777b80,.35,.8), white:mat(0xeceeef,.45,.15), red:mat(0xc0322b,.5,.1),
+ black:mat(0x232527,.55,.35), steel:mat(0xb9bdc1,.35,.6), orange:mat(0xd9682a,.5,.1),
+ yel:mat(0xf2c418,.5,.1), blue:mat(0x1d5fb8,.5,.1), rail:mat(0x3a3f45,.5,.6)
+};
+function camoTex(cols,style,seed,rep){
+ const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+ let s=seed*9301+49297;const rnd=()=>((s=(s*16807)%2147483647)/2147483647);
+ x.fillStyle=cols[0];x.fillRect(0,0,256,256);
+ for(let k=1;k<cols.length;k++){x.fillStyle=cols[k];
+  for(let i=0;i<(style==='digi'?60:13);i++){const px=rnd()*256,py=rnd()*256;
+   for(const ox of[-256,0,256])for(const oy of[-256,0,256]){
+    if(style==='digi'){const q=8;for(let j=0;j<9;j++)x.fillRect(Math.round((px+ox+(rnd()-.5)*28)/q)*q,Math.round((py+oy+(rnd()-.5)*28)/q)*q,q*(1+(rnd()*2|0)),q);}
+    else if(style==='splinter'){x.beginPath();x.moveTo(px+ox,py+oy);x.lineTo(px+ox+60*rnd()+20,py+oy+10*rnd());x.lineTo(px+ox+40*rnd(),py+oy+50*rnd()+15);x.closePath();x.fill();}
+    else{x.beginPath();x.ellipse(px+ox,py+oy,18+rnd()*30,9+rnd()*16,rnd()*PI,0,2*PI);x.fill();}
+   }}}
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.repeat.set(rep[0],rep[1]);t.anisotropy=4;return t;
+}
+function camo(cols,style='blob',seed=1,r=.55,m=.25,wr=.14){return{b:MSM({map:camoTex(cols,style,seed,[3,1]),roughness:r,metalness:m}),w:MSM({map:camoTex(cols,style,seed+3,[wr,wr]),roughness:r,metalness:m})};}
+function plain(c,r=.5,m=.35){const x=mat(c,r,m);return{b:x,w:x};}
+
+/* ---------- геометрія ---------- */
+const ctx={spin:[]};
+function mesh(g,m){const o=new THREE.Mesh(g,m);o.castShadow=o.receiveShadow=true;return o;}
+function P(o,p=[0,0,0],r=[0,0,0],s){o.position.set(...p);o.rotation.set(...r);if(s)o.scale.set(...s);return o;}
+function lathe(pts,seg=32){const g=new THREE.LatheGeometry(pts.map(([x,r])=>new THREE.Vector2(Math.max(r,.0005),x)),seg);g.rotateZ(-PI/2);return g;}
+function prof(L,R,o,u){const n=o.nose??.2,t=o.tail??.12,tr=o.tailR??.6,nr=o.noseR??0,np=o.np??.7;let r=R;
+ if(u<t){const k=u/t;r=R*(tr+(1-tr)*Math.sin(k*PI/2));}
+ if(u>1-n){const k=(1-u)/n;r=Math.min(r,R*(nr+(1-nr)*Math.pow(Math.sin(k*PI/2),np)));}return r;}
+function bodyGeo(L,R,o={}){const N=o.seg??56,pts=[[-L/2,0]];for(let i=0;i<=N;i++){const u=i/N;pts.push([-L/2+u*L,prof(L,R,o,u)]);}pts.push([L/2,0]);return lathe(pts,o.rs??32);}
+function body(L,R,m,o={}){const b=mesh(bodyGeo(L,R,o),m);b.scale.set(1,o.sy??1,o.sz??1);return b;}
+function tipCone(L,R,m,o,frac){const n=o.nose??.2,N=24,pts=[];const u0=1-n*frac;pts.push([-L/2+u0*L,0]);
+ for(let i=0;i<=N;i++){const u=u0+(1-u0)*i/N;pts.push([-L/2+u*L,prof(L,R,o,u)*1.02]);}pts.push([L/2,0]);const b=mesh(lathe(pts),m);b.scale.set(1,o.sy??1,o.sz??1);return b;}
+function wingGeo(pts,t,sgn){const sh=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1]*sgn)));
+ const g=new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:true,bevelThickness:t*.35,bevelSize:Math.min(t*.35,.15),bevelSegments:2,curveSegments:10});
+ g.rotateX(PI/2);g.translate(0,t/2,0);return g;}
+function wings(pts,t,m,o={}){const g=new THREE.Group();for(const s of[1,-1]){const w=mesh(wingGeo(pts,t,s),m);w.rotation.x=-s*(o.dih??0)*D;g.add(w);}g.position.set(o.x??0,o.y??0,o.z??0);return g;}
+function finGeo(pts,t){const sh=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1])));const g=new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:true,bevelThickness:t*.3,bevelSize:Math.min(t*.3,.12),bevelSegments:1});g.translate(0,0,-t/2);return g;}
+function fin(pts,t,m,p=[0,0,0],r=[0,0,0]){return P(mesh(finGeo(pts,t),m),p,r);}
+function finRing(pts,t,m,n=4,off=45,x=0){const g=new THREE.Group();for(let i=0;i<n;i++){const h=new THREE.Group();h.add(mesh(wingGeo(pts,t,1),m));h.rotation.x=(off+i*360/n)*D;g.add(h);}g.position.x=x;return g;}
+function canopy(l,h,w,p){const g=new THREE.SphereGeometry(1,28,14,0,2*PI,0,PI/2);const o=mesh(g,C.glass);o.scale.set(l/2,h,w/2);o.position.set(...p);return o;}
+function cylX(r,L,m,r2){const g=new THREE.CylinderGeometry(r2??r,r,L,24);g.rotateZ(-PI/2);return mesh(g,m);}
+function box(w,h,d,m){return mesh(new THREE.BoxGeometry(w,h,d),m);}
+function extr(pts,W,m,bev=.05){const sh=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1])));const inner=Math.max(W-2*bev,.01);
+ const g=new THREE.ExtrudeGeometry(sh,{depth:inner,bevelEnabled:bev>0,bevelThickness:bev,bevelSize:bev,bevelSegments:2});g.translate(0,0,-inner/2);return mesh(g,m);}
+function prop(r,n,m,o={}){const g=new THREE.Group();g.add(P(mesh(bodyGeo(r*.4,r*.13,{nose:.7,tail:.01,tailR:1}),C.dark),[0,0,0]));
+ const bl=new THREE.Group();for(let i=0;i<n;i++){const b=mesh(new THREE.BoxGeometry(r*.035+.01,r,r*.16),m);b.position.y=r/2;b.rotation.y=.4*(o.dir??1);const h=new THREE.Group();h.add(b);h.rotation.x=i*2*PI/n;bl.add(h);}
+ g.add(bl);ctx.spin.push({o:bl,s:(o.dir??1)*(o.s??22)});return g;}
+function rotor(r,n,m,p){const g=prop(r,n,m,{s:30});g.rotation.z=PI/2;g.position.set(...p);return g;}
+function wheel(r,w){const g=new THREE.Group();const t=mesh(new THREE.CylinderGeometry(r,r,w,26),C.tire);t.rotation.x=PI/2;g.add(t);const h=mesh(new THREE.CylinderGeometry(r*.55,r*.55,w*1.04,16),C.hub);h.rotation.x=PI/2;g.add(h);return g;}
+function axles(g,xs,r,w,track){for(const x of xs)for(const s of[1,-1])g.add(P(wheel(r,w),[x,r,s*(track/2)]));}
+function roundel(r,p){const g=new THREE.Group();const a=mesh(new THREE.CylinderGeometry(r,r,.03,24),C.blue);const b=mesh(new THREE.CylinderGeometry(r*.55,r*.55,.04,24),C.yel);g.add(a,b);g.position.set(...p);return g;}
+function decalQ(size,p){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 110px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillText('?',64,70);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const o=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.5}));o.rotation.set(-PI/2,0,-PI/2);o.position.set(...p);return o;}
+
+/* ---------- збирачі ---------- */
+// реактивний літак: ніс +X, розмах по Z
+function jet(o){const g=new THREE.Group(),M=o.M,L=o.L,R=o.R;
+ g.add(body(L,R,M.b,{nose:o.nose??.28,tail:.05,tailR:.85,np:o.np??.62,sy:o.sy??.8,sz:o.sz??1.25}));
+ g.add(wings(o.wing,o.wt??.16,M.w,{y:o.wy??-.05,dih:o.dih??-2}));
+ if(o.ht)g.add(wings(o.ht,.12,M.w,{y:o.hty??0,dih:o.htd??0}));
+ if(o.can)g.add(wings(o.can,.08,M.w,{y:o.cany??.15}));
+ const n=o.vtn??1;for(let i=0;i<n;i++){const s=n==1?0:(i?1:-1);g.add(fin(o.vt,.14,M.w,[0,o.vty??R*.5,s*(o.vtz??0)],[s*(o.vtc??0)*D,0,0]));}
+ g.add(canopy(o.cl??3,o.ch??.7,o.cw??.9,[o.cx??L*.27,(o.sy??.8)*R*.85,0]));
+ const ne=o.ne??1;for(let i=0;i<ne;i++){const z=ne==1?0:(i?1:-1)*(o.ez??.8);
+  if(o.nac)g.add(P(body(o.nac[0],o.er*1.15,M.b,{nose:.05,noseR:.9,tail:.15,tailR:.85}),[o.nac[1],o.ey??-.1,z]));
+  g.add(P(cylX(o.er,1.3,C.nozzle,o.er*.88),[-L/2+.25,o.ey??-.1,z]));}
+ if(o.int)for(const s of(o.belly?[0]:[1,-1])){g.add(P(box(...o.int,M.b),[o.ix,o.iy??-.3,s*(o.iz??0)]));g.add(P(box(.06,o.int[1]*.8,o.int[2]*.8,C.dark),[o.ix+o.int[0]/2+.02,o.iy??-.3,s*(o.iz??0)]));}
+ if(o.probe)g.add(P(cylX(.06,o.probe,C.steel,.03),[L/2-.5,R*.5,.4]));
+ if(o.ua)for(const s of[1,-1])g.add(roundel(o.ua[1],[o.ua[0],(o.wy??-.05)+.13,s*o.ua[2]]));
+ return g;}
+// важкий літак
+function heavy(o){const g=new THREE.Group(),M=o.M,L=o.L,R=o.R;
+ g.add(body(L,R,M.b,{nose:o.nose??.12,tail:o.tail??.3,tailR:o.tailR??.25,np:o.np??.55,sy:o.sy??1,sz:o.sz??1}));
+ g.add(wings(o.wing,o.wt??.5,M.w,{y:o.wy??0,dih:o.dih??0}));
+ g.add(wings(o.ht,o.htt??.3,M.w,{y:o.hty??0,dih:o.htd??0}));
+ g.add(fin(o.vt,o.vtt??.4,M.w,[0,o.vty??R*.6,0]));
+ g.add(canopy(o.cl??3,o.ch??.8,o.cw??2,[o.cx??L/2-L*.08,R*.72,0]));
+ if(o.nose_glass)g.add(tipCone(L,R,C.glass,{nose:o.nose??.12,np:o.np??.55},.35));
+ return g;}
+
+/* ---------- моделі ---------- */
+function shahed(col,o={}){const g=new THREE.Group(),m=mat(col,.6,.15);const L=o.L??3.5;
+ g.add(body(L,.22,m,{nose:.22,tail:.08,tailR:.7,np:.6,sy:.9}));
+ g.add(wings([[1.0,.12],[-1.35,1.25],[-1.75,1.25],[-1.55,.12]],.07,m,{y:0}));
+ for(const s of[1,-1])g.add(fin([[-1.25,-.28],[-1.62,.32],[-1.8,.32],[-1.78,-.28]],.04,m,[0,0,s*1.27]));
+ if(o.jet){g.add(P(body(1.4,.2,mat(0x2b2d2f,.4,.6),{nose:.08,noseR:.85,tail:.2,tailR:.75}),[-1.2,.33,0]));g.add(P(cylX(.15,.3,C.dark),[-.5,.33,0]));}
+ else{g.add(P(cylX(.17,.35,C.dark),[-1.75,0,0]));g.add(P(prop(.42,2,C.dark),[-1.98,0,0]));}
+ if(o.q)g.add(decalQ(.9,[-.55,.23,0]));
+ return g;}
+function cruise(o){const g=new THREE.Group(),m=o.m;
+ g.add(body(o.L,o.R,m,{nose:o.nose??.14,tail:o.tail??.05,tailR:o.tailR??.7,np:o.np??.6,sy:o.sy,sz:o.sz}));
+ if(o.tip)g.add(tipCone(o.L,o.R,o.tip,{nose:o.nose??.14,np:o.np??.6,sy:o.sy,sz:o.sz},o.tipf??.3));
+ if(o.wing)g.add(wings(o.wing,o.wt??.05,o.mw??m,{y:o.wy??0}));
+ for(const f of o.fins||[])g.add(finRing(f.p,f.t??.03,f.m??o.mw??m,f.n??4,f.off??45,0));
+ if(o.pod)g.add(P(body(o.pod[0],o.pod[1],o.pm??C.dark,{nose:.1,noseR:.75,tail:.2,tailR:.6}),[o.pod[2],-o.R*(o.sy??1)-o.pod[1]*.6,0]));
+ if(o.boost)g.add(P(body(o.boost[0],o.R,o.bm??m,{nose:.02,noseR:.95,tail:.05,tailR:.8}),[-o.L/2-o.boost[0]/2,0,0]));
+ return g;}
+function ballistic(o){const g=new THREE.Group();
+ g.add(body(o.L,o.R,o.m,{nose:o.nose??.3,tail:.02,tailR:.95,np:o.np??.75}));
+ if(o.tip)g.add(tipCone(o.L,o.R,o.tip,{nose:o.nose??.3,np:o.np??.75},.25));
+ for(const f of o.fins||[])g.add(finRing(f.p,f.t??.04,f.m??o.m,f.n??4,f.off??45,0));
+ if(o.band)for(const b of o.band)g.add(P(cylX(o.R*1.01,b[1],b[2]),[b[0],0,0]));
+ return g;}
+function truckCab(x0,len,h,W,m,y){const g=new THREE.Group();g.add(extr([[x0,y],[x0+len,y],[x0+len,y+h*.62],[x0+len-len*.28,y+h],[x0,y+h]],W,m,.08));
+ const dx=len*.28,dy=h*.38,ws=box(.04,Math.hypot(dx,dy)*.8,W*.86,C.glass);ws.position.set(x0+len-dx/2+.06,y+h*.81+.03,0);ws.rotation.z=Math.atan2(dx,dy);g.add(ws);
+ for(const s of[1,-1]){const sw=box(len*.4,h*.28,.04,C.glass);sw.position.set(x0+len*.5,y+h*.78,s*(W/2+.03));g.add(sw);}return g;}
+
+const items=[];
+function add(id,name,cat,sure,dims,note,build){items.push({id,name,cat,sure,dims,note,build});}
+
+// ===== БпЛА =====
+add('shahed-b','Shahed-136 / «Герань-2» (чорний)','БпЛА',1,'L 3.5 м · розмах 2.5 м','Барражуючий боєприпас схеми «літаюче крило» з поршневим двигуном і штовхальним гвинтом. Чорне фарбування — під нічні пуски.',()=>shahed(0x26282a));
+add('shahed-l','Shahed-136 / «Герань-2» (світлий)','БпЛА',1,'L 3.5 м · розмах 2.5 м','Той самий планер у світлому фарбуванні. Часто тип «Гербера»-приманок має схожий силует.',()=>shahed(0xcfc7ae));
+add('unknown','Невідомий БпЛА','БпЛА',1,'умовна модель','Маркер для невстановленого типу: силует «шахеда», червоний колір і знак питання.',()=>shahed(0x8e1f1f,{q:1}));
+add('geran3','«Герань-3» / Shahed-238','БпЛА',1,'L ≈3.5 м · розмах ≈3.2 м','Реактивна версія «шахеда» з турбореактивним двигуном зверху планера. Швидша, без гвинта.',()=>shahed(0x1f2123,{jet:1}));
+add('orlan30','Розвідувальний БпЛА («Орлан-30»?)','БпЛА',0,'L ≈2 м · розмах ≈3 м','Класичний високоплан з тягнучим гвинтом і хвостовим оперенням. Тип за іконкою визначено умовно.',()=>{const g=new THREE.Group(),m=mat(0xd8dadb,.5,.15);
+ g.add(body(2.0,.13,m,{nose:.18,tail:.45,tailR:.25,np:.5,sy:1.1}));g.add(wings([[.22,.08],[.16,1.5],[-.12,1.5],[-.2,.08]],.04,m,{y:.12,dih:2}));
+ g.add(wings([[-.75,.03],[-.85,.45],[-1.0,.45],[-.98,.03]],.025,m,{y:.02}));g.add(fin([[-.7,0],[-.92,.36],[-1.02,.36],[-1.0,0]],.025,m));
+ g.add(P(prop(.22,2,C.dark),[1.05,0,0]));g.add(P(box(.25,.06,.1,C.dark),[.2,-.15,0]));return g;});
+add('zala16','ZALA 421-16 («літаюче крило»)','БпЛА',0,'розмах ≈5 м','Розвідувальне «літаюче крило» серпоподібної форми зі штовхальним гвинтом. Тип визначено умовно.',()=>{const g=new THREE.Group(),m=mat(0xe2e3e4,.5,.1);
+ g.add(body(1.1,.14,m,{nose:.4,tail:.2,tailR:.5,sy:.8}));g.add(wings([[.35,.12],[.1,.9],[-.45,1.9],[-.75,2.45],[-.95,2.45],[-.75,1.8],[-.42,.9],[-.35,.12]],.06,m,{dih:3}));
+ for(const s of[1,-1])g.add(fin([[-.75,0],[-.92,.22],[-1.0,.22],[-.98,0]],.02,m,[0,.08,s*2.4]));g.add(P(prop(.22,2,C.dark),[-.6,0,0]));return g;});
+add('supercam','Розвідувальний БпЛА (Supercam?)','БпЛА',0,'розмах ≈3.2 м','Стрілоподібне крило, коротка гондола, V-подібне хвостове оперення, штовхальний гвинт. Тип умовний.',()=>{const g=new THREE.Group(),m=mat(0xcfd2d4,.5,.12);
+ g.add(body(1.4,.11,m,{nose:.3,tail:.35,tailR:.3}));g.add(wings([[.2,.08],[-.65,1.6],[-.9,1.6],[-.38,.08]],.04,m,{y:.04,dih:3}));
+ for(const s of[1,-1])g.add(fin([[-.45,0],[-.62,.3],[-.72,.3],[-.72,0]],.02,m,[0,.05,s*.08],[s*35*D,0,0]));g.add(P(prop(.18,2,C.dark),[-.74,0,0]));return g;});
+add('vtol','Важкий VTOL-коптер','БпЛА',0,'≈1.5 м між роторами','Квадрокоптер з обтічним фюзеляжем і стабілізаторами; несе боєприпас. Тип умовний.',()=>{const g=new THREE.Group(),m=mat(0x55683a,.6,.15);
+ g.add(body(1.1,.15,m,{nose:.35,tail:.3,tailR:.3,sy:.9}));g.add(finRing([[-.35,.12],[-.48,.32],[-.56,.32],[-.55,.12]],.02,m,4,45));
+ for(const a of[45,135,225,315]){const x=Math.cos(a*D)*.72,z=Math.sin(a*D)*.72;const arm=box(1.02,.05,.06,C.dark);arm.position.set(x/2,.06,z/2);arm.rotation.y=-a*D;g.add(arm);
+  g.add(P(new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.12,12),C.dark),[x,.09,z]));g.add(rotor(.33,2,C.dark,[x,.17,z]));}
+ return g;});
+add('orlan10','«Орлан-10»','БпЛА',1,'L 1.8 м · розмах 3.1 м','Масовий російський розвідник: високоплан, поршневий двигун, тягнучий гвинт, хвостове оперення на балці.',()=>{const g=new THREE.Group(),m=mat(0xd4d7d9,.5,.12),w=mat(0xbfc4c7,.5,.12);
+ g.add(body(1.0,.13,m,{nose:.25,tail:.25,tailR:.4,sy:1.15}));g.add(P(cylX(.03,1.0,m),[-.95,.04,0]));
+ g.add(wings([[.22,.05],[.18,1.55],[-.1,1.55],[-.16,.05]],.035,w,{y:.16,dih:2}));
+ g.add(wings([[-1.25,.02],[-1.3,.38],[-1.44,.38],[-1.44,.02]],.02,w,{y:.04}));g.add(fin([[-1.25,0],[-1.4,.3],[-1.48,.3],[-1.47,0]],.02,w,[0,.04,0]));
+ g.add(P(prop(.2,2,C.dark),[.53,0,0]));return g;});
+add('lancet','«Ланцет-3»','БпЛА',1,'L 1.65 м','Барражуючий боєприпас з двома наборами Х-подібних крил (тандемна схема) і штовхальним гвинтом.',()=>{const g=new THREE.Group(),m=mat(0x8a9197,.5,.2);
+ g.add(body(1.65,.075,m,{nose:.18,tail:.08,tailR:.6}));g.add(finRing([[.55,.06],[.45,.52],[.25,.52],[.2,.06]],.012,m,4,45));
+ g.add(finRing([[-.35,.06],[-.43,.48],[-.63,.48],[-.66,.06]],.012,m,4,45));g.add(P(prop(.16,2,C.dark),[-.86,0,0]));return g;});
+add('forpost','«Форпост» (двобалочна схема)','БпЛА',0,'L ≈5.9 м · розмах ≈8.5 м','Розвідувальний БпЛА середнього класу: прямe крило, дві хвостові балки, штовхальний гвинт. Тип умовний.',()=>{const g=new THREE.Group(),m=mat(0xd8dadb,.45,.15);
+ g.add(body(3.4,.32,m,{nose:.3,tail:.25,tailR:.35,np:.5,sy:1.1}));g.add(wings([[.3,.2],[.15,4.25],[-.4,4.25],[-.45,.2]],.09,m,{y:.12}));
+ for(const s of[1,-1]){g.add(P(cylX(.05,3.2,m),[-1.95,.12,s*1.2]));g.add(fin([[-2.9,0],[-3.3,.7],[-3.55,.7],[-3.55,0]],.04,m,[0,.12,s*1.2]));}
+ g.add(P(box(.55,.04,2.44,m),[-3.35,.75,0]));g.add(P(prop(.55,2,C.dark),[-1.85,0,0]));return g;});
+add('orion','«Оріон» («Іноходець»)','БпЛА',0,'L 8 м · розмах 16 м','Російський ударно-розвідувальний MALE-БпЛА: довге пряме крило, V-подібне оперення, штовхальний гвинт.',()=>{const g=new THREE.Group(),m=mat(0x4b5056,.5,.25);
+ g.add(body(8,.48,m,{nose:.18,tail:.35,tailR:.2,np:.5,sy:1.05}));g.add(wings([[.6,.35],[.2,8],[-.4,8],[-.75,.35]],.12,m,{y:.25,dih:1}));
+ for(const s of[1,-1])g.add(fin([[-2.6,0],[-3.4,1.6],[-3.85,1.6],[-3.9,0]],.06,m,[0,.15,s*.1],[s*40*D,0,0]));
+ g.add(P(prop(.8,3,C.dark),[-4.05,0,0]));g.add(P(body(.8,.2,C.dark,{nose:.5}),[2.6,-.45,0]));return g;});
+
+// ===== Крилаті ракети =====
+add('kh101','Х-101','Крилаті ракети',1,'L 7.45 м · розмах 3 м','Стратегічна крилата ракета повітряного базування (Ту-95МС, Ту-160). Розкладні крила, двигун у підфюзеляжній гондолі.',()=>cruise({L:7.45,R:.38,sy:.85,sz:1.05,m:mat(0x24272a,.55,.35),nose:.12,
+ wing:[[.75,.3],[.35,1.6],[0,1.6],[.2,.3]],wt:.05,fins:[{p:[[-3.1,.3],[-3.5,.8],[-3.72,.8],[-3.7,.3]],off:45}],pod:[1.6,.22,-2.7]}));
+add('kalibr','«Калібр» 3М-14','Крилаті ракети',1,'L 6.2 м · розмах 3.1 м','Крилата ракета морського базування. Пускається з кораблів і підводних човнів; прямі розкладні крила, хрестове оперення.',()=>cruise({L:6.2,R:.265,m:mat(0xd9dcde,.45,.25),nose:.1,np:.5,tip:C.dark,
+ wing:[[.4,.2],[.32,1.55],[-.05,1.55],[-.05,.2]],wt:.04,fins:[{p:[[-2.65,.2],[-2.85,.62],[-3.05,.62],[-3.1,.2]],off:45}],pod:[1.0,.12,-1.6]}));
+add('kh555','Х-555','Крилаті ракети',1,'L 6.04 м · розмах 3.1 м','Модернізація Х-55 з неядерною БЧ. Біла, з рудим оголовком, розкладні крила й оперення.',()=>cruise({L:6.04,R:.3,m:mat(0xe3e5e6,.45,.2),nose:.12,tip:C.orange,tipf:.3,
+ wing:[[.55,.24],[.4,1.55],[.05,1.55],[.05,.24]],wt:.04,fins:[{p:[[-2.45,.24],[-2.7,.7],[-2.9,.7],[-2.98,.24]],off:45}],pod:[1.2,.17,-2.3]}));
+add('kh59mk2','Х-59МК2','Крилаті ракети',1,'L 4.2 м · розмах ≈2.5 м','Тактична крилата ракета для Су-34/Су-35: прямокутний фюзеляж, розкладні крила, двигун знизу.',()=>cruise({L:4.2,R:.22,sy:.95,sz:1.1,m:mat(0xd4d7d9,.45,.25),nose:.14,np:.5,
+ wing:[[.35,.18],[.15,1.25],[-.2,1.25],[-.2,.18]],wt:.04,fins:[{p:[[-1.6,.2],[-1.8,.5],[-2.0,.5],[-2.05,.2]],off:0}],pod:[1.1,.14,-1.4]}));
+add('kh555b','Х-555 (чорна)','Крилаті ракети',0,'L 6.04 м','Чорне фарбування крилатої ракети повітряного базування. Можливо, Х-101 або Х-555 — за іконкою не розрізнити.',()=>cruise({L:6.04,R:.3,m:mat(0x232527,.55,.35),nose:.12,
+ wing:[[.6,.24],[.3,1.55],[-.05,1.55],[.05,.24]],wt:.04,fins:[{p:[[-2.45,.24],[-2.7,.7],[-2.9,.7],[-2.98,.24]],off:45}],pod:[1.2,.17,-2.3]}));
+add('kh69','Х-69','Крилаті ракети',0,'L ≈4.2 м','Новітня стелс-ракета на базі Х-59: гранчастий корпус, складні крила. Тип визначено умовно.',()=>cruise({L:4.2,R:.24,sy:.75,sz:1.25,m:mat(0x55595e,.55,.3),nose:.16,np:.5,
+ wing:[[.4,.2],[.1,1.2],[-.3,1.2],[-.3,.2]],wt:.04,fins:[{p:[[-1.6,.2],[-1.85,.55],[-2.05,.55],[-2.08,.2]],off:0,n:2}]}));
+add('kh35','Х-35 / Х-59 (тонка біла)','Крилаті ракети',0,'L ≈4.4 м','Тонка біла ракета з хрестовими крилами й оперенням. Тип за силуетом визначено умовно.',()=>cruise({L:4.4,R:.21,m:mat(0xe9ebec,.45,.2),nose:.12,np:.55,tip:C.dark,
+ fins:[{p:[[.1,.18],[-.15,.55],[-.45,.55],[-.5,.18]],off:45},{p:[[-1.75,.18],[-1.95,.5],[-2.12,.5],[-2.16,.18]],off:45}]}));
+add('neptune','Р-360 «Нептун»','Крилаті ракети',1,'L 5.05 м (+ стартовий прискорювач)','Українська протикорабельна / наземна крилата ракета. Біла з червоним оперенням, стартовий прискорювач позаду.',()=>cruise({L:5.05,R:.19,m:mat(0xeeeff0,.45,.2),mw:C.red,nose:.1,np:.55,
+ wing:[[.15,.15],[.0,1.15],[-.28,1.15],[-.3,.15]],wt:.04,fins:[{p:[[-2.05,.15],[-2.25,.5],[-2.45,.5],[-2.5,.15]],off:45,m:C.red}],pod:[.9,.1,-1.0],pm:C.red,boost:[.9],bm:mat(0x3d4046,.5,.4)}));
+
+// ===== Балістика / аеробалістика =====
+add('iskander','«Іскандер-М» 9М723','Балістика',1,'L 7.3 м · Ø 0.92 м','Квазібалістична ракета ОТРК «Іскандер-М». Маневрує на кінцевій ділянці, аеродинамічні рулі біля сопла.',()=>ballistic({L:7.3,R:.46,m:mat(0x617048,.6,.15),nose:.32,np:.72,fins:[{p:[[-3.1,.44],[-3.35,.85],[-3.6,.85],[-3.62,.44]],t:.05}]}));
+add('kn23','KN-23 (Hwasong-11)','Балістика',0,'L ≈7.5 м · Ø 0.95 м','Північнокорейська ракета, схожа на «Іскандер». Застосовується рф по Україні. Тип умовний.',()=>ballistic({L:7.5,R:.47,m:mat(0x7a8455,.6,.15),nose:.3,np:.7,tip:C.dark,fins:[{p:[[-3.2,.45],[-3.45,.82],[-3.68,.82],[-3.72,.45]],t:.05}],band:[[1.0,.08,C.dark]]}));
+add('tochka','«Точка-У» 9М79','Балістика',0,'L 6.4 м · Ø 0.65 м','Тактична балістична ракета з решітчастими стабілізаторами й рулями. Тип умовний.',()=>{const g=ballistic({L:6.4,R:.33,m:mat(0xb4a77d,.6,.1),nose:.22,np:.8,fins:[{p:[[-2.6,.32],[-2.85,.72],[-3.05,.72],[-3.1,.32]],t:.03}]});
+ for(let i=0;i<4;i++){const h=new THREE.Group();const lat=box(.25,.42,.04,C.dark);lat.position.set(-2.95,0,.55);h.add(lat);h.rotation.x=i*PI/2;g.add(h);}return g;});
+add('kinzhal','«Кинджал» Х-47М2','Балістика',1,'L 7.2 м · Ø 0.92 м','Аеробалістична ракета для МіГ-31К. Після скидання розганяється і йде квазібалістичною траєкторією; на підвісці — з хвостовим обтічником.',()=>{const g=ballistic({L:7.2,R:.46,m:mat(0xe6e8e9,.4,.25),nose:.26,np:.85,tip:C.dark,fins:[{p:[[-3.0,.44],[-3.2,.78],[-3.45,.78],[-3.5,.44]],t:.04,off:45}]});
+ g.add(P(body(1.2,.44,mat(0xe6e8e9,.4,.25),{nose:.01,noseR:.95,tail:.8,tailR:.25}),[-4.2,0,0]));return g;});
+add('kh22','Х-22 / Х-32','Балістика',1,'L 11.6 м · Ø 0.92 м','Важка протикорабельна ракета для Ту-22М3, по наземних цілях має низьку точність. Дельта-крило, великий підфюзеляжний кіль.',()=>cruise({L:11.6,R:.46,m:mat(0xe9ebec,.45,.25),nose:.12,np:.6,tip:C.dark,tipf:.4,
+ wing:[[0,.4],[-3.2,1.5],[-3.9,1.5],[-3.6,.4]],wt:.06,fins:[{p:[[-4.4,.42],[-5.3,1.0],[-5.7,1.0],[-5.75,.42]],off:90,n:2},{p:[[-4.0,.42],[-5.3,1.4],[-5.75,1.4],[-5.75,.42]],off:270,n:1}]}));
+add('kh31','Х-31П / Х-31А','Балістика',0,'L 4.7 м · Ø 0.36 м','Надзвукова протирадіолокаційна ракета з прямоточним двигуном; чотири бічні повітрозабірники. Тип умовний.',()=>{const g=cruise({L:4.7,R:.18,m:mat(0xe3e5e6,.45,.2),nose:.12,np:.6,tip:C.dark,
+ fins:[{p:[[.9,.17],[.55,.42],[.2,.42],[.15,.17]],off:45},{p:[[-1.9,.17],[-2.1,.45],[-2.3,.45],[-2.33,.17]],off:45}]});
+ for(let i=0;i<4;i++){const h=new THREE.Group();h.add(P(body(1.6,.08,mat(0xcfd2d4,.45,.2),{nose:.05,noseR:.8,tail:.2,tailR:.6}),[-.5,0,.24]));h.rotation.x=i*PI/2;g.add(h);}return g;});
+
+// ===== Авіація рф =====
+const su27W=[[4.5,.9],[0,2.3],[-4.9,7.3],[-6.1,7.3],[-6.0,2.3],[-6.4,.9]];
+const su27=(M,o={})=>jet(Object.assign({M,L:21.9,R:1.0,sz:1.45,sy:.75,nose:.26,np:.62,wing:su27W,wt:.2,ht:[[-7.2,1.8],[-9.8,4.3],[-10.7,4.3],[-10.4,1.8]],hty:-.15,
+ vt:[[-6.5,0],[-9.2,3.4],[-10.2,3.4],[-10.4,0]],vtn:2,vtz:1.7,vty:.5,cl:3.2,ch:.7,cw:.9,cx:6.6,ne:2,ez:.95,er:.55,ey:-.25,nac:[9,-6.2],int:[5.5,1.0,1.05],ix:-.2,iy:-.6,iz:1.0},o));
+add('su27','Су-27','Авіація рф',0,'L 21.9 м · розмах 14.7 м','Двомоторний винищувач четвертого покоління. Інтегральне компонування, двокільове оперення.',()=>su27(camo(['#9aa9b8','#c3ccd4','#6f8296'],'blob',2)));
+add('su35','Су-35С','Авіація рф',1,'L 21.9 м · розмах 15.3 м','Глибока модернізація Су-27: двигуни з керованим вектором тяги, без переднього горизонтального оперення.',()=>su27(camo(['#93a2b0','#6c7c8d','#b8c2cb'],'blob',5),{probe:2}));
+add('su30','Су-30СМ','Авіація рф',1,'L 21.9 м · розмах 14.7 м','Двомісний багатоцільовий винищувач з переднім горизонтальним оперенням (качка).',()=>su27(camo(['#a6b9cc','#6f89a6','#cfd8e2'],'blob',8),{can:[[5.6,.95],[4.3,2.9],[3.6,2.9],[3.9,.95]],cl:4.2,cx:6.2}));
+add('su34','Су-34','Авіація рф',1,'L 23.3 м · розмах 14.7 м','Фронтовий бомбардувальник: широкий сплющений ніс («качконіс»), пілоти сидять поруч, ПГО, довге хвостове «жало».',()=>{const g=su27(camo(['#6fa0ad','#3f6e7c','#9fc4cd'],'blob',11),{L:23.3,sz:1.65,sy:.8,np:1.0,nose:.24,can:[[6.4,1.0],[5.0,3.0],[4.3,3.0],[4.6,1.0]],cl:4.2,cw:1.7,ch:.85,cx:6.8});
+ g.add(P(body(3,.5,mat(0x6fa0ad,.55,.25),{nose:.5,tail:.01,tailR:1}),[-11.4,0,0]));return g;});
+add('su57','Су-57','Авіація рф',1,'L 20.1 м · розмах 14.1 м','Винищувач п\'ятого покоління: плаский корпус, відхилені кілі, внутрішні відсіки, цифровий «осколковий» камуфляж.',()=>jet({M:camo(['#8e959c','#b9bec3','#5c636b'],'splinter',4),L:20.1,R:.95,sz:1.9,sy:.6,nose:.25,np:.55,
+ wing:[[5.6,1.0],[1.0,2.7],[-3.5,7.05],[-5.0,7.05],[-5.2,2.7],[-6.0,1.0]],ht:[[-6.0,2.0],[-8.5,4.6],[-9.6,4.6],[-9.3,2.0]],vt:[[-5.0,0],[-6.8,2.6],[-7.8,2.6],[-8.2,0]],vtn:2,vtz:1.6,vtc:26,vty:.35,
+ cl:3.2,cx:5.3,ne:2,ez:1.0,er:.55,ey:-.15,nac:[8,-5.8],int:[6,.85,1.0],ix:.4,iy:-.4,iz:1.25}));
+add('mig31','МіГ-31К','Авіація рф',1,'L 22.7 м · розмах 13.5 м','Перехоплювач, модифікація К — носій «Кинджала». Великі прямокутні повітрозабірники, двокільове оперення.',()=>{const g=jet({M:plain(0x9aa1a7,.45,.35),L:22.7,R:.95,sz:1.55,sy:.85,nose:.22,np:.6,
+ wing:[[1.6,1.6],[-3.6,6.75],[-5.6,6.75],[-4.8,1.6]],ht:[[-7.8,1.6],[-10.2,4.0],[-11.3,4.0],[-11.0,1.6]],vt:[[-6,0],[-9.2,3.6],[-10.4,3.6],[-10.6,0]],vtn:2,vtz:1.5,vtc:8,vty:.6,
+ cl:4.4,cx:6.5,ne:2,ez:.95,er:.7,int:[8,1.6,1.1],ix:.2,iy:-.1,iz:1.45});
+ const k=ballistic({L:7.2,R:.46,m:mat(0xe6e8e9,.4,.25),nose:.26,np:.85,tip:C.dark});k.position.set(0,-1.45,0);g.add(k);return g;});
+add('su24','Су-24М','Авіація рф',0,'L 22.7 м · розмах 17.6 м','Фронтовий бомбардувальник зі змінною стрілоподібністю крила; екіпаж сидить поруч.',()=>jet({M:plain(0xa3a9ad,.5,.3),L:22.7,R:1.0,sz:1.55,sy:.85,nose:.24,np:.85,
+ wing:[[3,1.1],[-.8,2.6],[-5.0,8.0],[-6.3,8.0],[-3.2,2.6],[-4.0,1.1]],ht:[[-7.5,1.2],[-10.0,4.0],[-11.2,4.0],[-10.6,1.2]],htd:-6,vt:[[-5.5,0],[-9.3,4.0],[-10.8,4.0],[-11.0,0]],vty:.6,
+ cl:3.4,cw:1.6,cx:6.2,ne:2,ez:.85,er:.6,int:[6,1.2,.8],ix:.3,iy:0,iz:1.4}));
+add('tu22m3','Ту-22М3','Авіація рф',1,'L 42.5 м · розмах 23.3–34.3 м','Далекий ракетоносець-бомбардувальник зі змінною стрілоподібністю крила. Носій Х-22/Х-32.',()=>jet({M:plain(0xc8ccd0,.45,.25),L:42.5,R:1.45,sz:1.4,sy:.95,nose:.14,np:.55,
+ wing:[[6,1.4],[-2,6.0],[-10.5,14.5],[-12.5,14.5],[-8.5,6.0],[-7,1.4]],wt:.4,wy:-.4,dih:-1,ht:[[-14,1.4],[-18.5,7],[-20.5,7],[-20,1.4]],vt:[[-10,0],[-18.5,6.8],[-20.5,6.8],[-21,0]],vty:1,
+ cl:4,ch:.9,cw:1.8,cx:15.5,ne:2,ez:1.0,er:.85,int:[13,2.2,1.4],ix:-6,iy:.3,iz:2.1,probe:3}));
+add('tu160','Ту-160','Авіація рф',1,'L 54.1 м · розмах 35.6–55.7 м','Стратегічний бомбардувальник («Білий лебідь»): змінна стрілоподібність, чотири двигуни в двох гондолах. Носій Х-101/Х-555.',()=>{const M=plain(0xf0f2f3,.4,.2);
+ const g=heavy({M,L:54,R:2.0,sz:1.3,sy:.85,nose:.22,tail:.12,tailR:.5,np:.55,wing:[[13,1.8],[0,9.5],[-12,17.8],[-14.5,17.8],[-11,9.5],[-12,1.8]],wt:.8,wy:-.2,
+  ht:[[-20.5,.2],[-24.5,6.5],[-26.5,6.5],[-25.8,.2]],hty:4.5,vt:[[-14,0],[-24,8.5],[-27,8.5],[-27.5,0]],vty:1.2,vtt:.5,cl:5,ch:1.0,cw:2.0,cx:18});
+ for(const s of[1,-1]){g.add(P(extr([[-26,0],[-9,0],[-8,1.6],[-25,2.4],[-26,2.4]],3.6,M.b,.4),[0,-3.6,s*3.8]));
+  for(const z of[2.9,4.7])g.add(P(cylX(.75,1.4,C.nozzle,.65),[-26.4,-2.5,s*z]));}
+ g.add(P(cylX(.1,3,C.steel,.05),[26,1.4,0]));return g;});
+add('tu95','Ту-95МС','Авіація рф',1,'L 46.2 м · розмах 50.1 м','Стратегічний турбогвинтовий ракетоносець: чотири двигуни НК-12 зі співвісними гвинтами протилежного обертання.',()=>{const M=plain(0xb9bdc1,.4,.45);
+ const g=heavy({M,L:46.2,R:1.45,nose:.08,tail:.2,tailR:.3,np:.5,wing:[[4,1.4],[-12.5,25],[-15.5,25],[-6,1.4]],wt:.6,wy:.4,dih:-1,
+  ht:[[-16.5,1.2],[-21.5,6.8],[-23.5,6.8],[-22.5,1.2]],hty:.3,vt:[[-13.5,0],[-21.5,7.5],[-23.7,7.5],[-23.3,0]],vty:1.0,cx:19,cw:2.2,nose_glass:1});
+ for(const s of[1,-1])for(const z of[7.8,15]){const lx=4-(z-1.4)*.7;g.add(P(body(8,.95,M.b,{nose:.2,np:.6,tail:.3,tailR:.4}),[lx-2.2,.1,s*z]));
+  g.add(P(prop(2.8,4,C.dark,{dir:1}),[lx+2.2,.1,s*z]));g.add(P(prop(2.8,4,C.dark,{dir:-1}),[lx+1.7,.1,s*z]));}
+ g.add(P(cylX(.08,3.5,C.steel,.05),[23.5,1.0,0]));return g;});
+const il76=(o={})=>{const M=plain(o.c??0xaab0b4,.45,.35);
+ const g=heavy({M,L:46.6,R:2.4,nose:.1,tail:.3,tailR:.22,np:.5,sy:1.05,wing:[[4,2.0],[-6.5,25],[-9.5,25],[-5,2.0]],wt:.7,wy:1.9,dih:-3,
+  ht:[[-19.8,.3],[-23.3,8.5],[-25.2,8.5],[-23.8,.3]],hty:10.6,htt:.35,vt:[[-12,0],[-20,9.5],[-23.5,9.5],[-23.6,0]],vty:1.5,vtt:.5,cx:20.5,cw:2.6,cl:3,nose_glass:1});
+ for(const s of[1,-1]){g.add(P(extr([[-6,0],[5,0],[6,1.2],[-7,1.2]],1.0,M.b,.25),[0,-2.4,s*2.2]));
+  for(const z of[6.8,13]){const lx=4-(z-2)*.46;g.add(P(body(5.6,.95,M.b,{nose:.05,noseR:.8,tail:.25,tailR:.6}),[lx-1.4,.6,s*z]));g.add(P(box(2.4,.9,.2,M.b),[lx-1.6,1.4,s*z]));
+   g.add(P(cylX(.75,.2,C.dark),[lx+1.4,.6,s*z]));}
+  if(o.pods)g.add(P(body(4,.5,M.b,{nose:.2,tail:.3,tailR:.3}),[-8,1.0,s*19]));}
+ if(o.pods)g.add(P(body(4,.5,M.b,{nose:.2,tail:.3,tailR:.3}),[-20,-1.2,2.6]));return g;};
+add('il76','Іл-76МД','Авіація рф',1,'L 46.6 м · розмах 50.5 м','Важкий військово-транспортний літак: високоплан, Т-подібне оперення, чотири турбовентиляторні двигуни на пілонах.',()=>il76());
+add('il78','Іл-78М (заправник) / Іл-76 згори','Авіація рф',0,'L 46.6 м · розмах 50.5 м','Той самий планер Іл-76 з підвісними агрегатами заправки. На іконці — вигляд згори; тип умовний.',()=>il76({c:0xb7bcbf,pods:1}));
+
+// ===== Авіація ЗСУ =====
+add('f16','F-16 Fighting Falcon','Авіація ЗСУ',1,'L 15 м · розмах 9.96 м','Легкий багатоцільовий винищувач: один двигун, підфюзеляжний повітрозабірник, однокільове оперення.',()=>jet({M:plain(0x8f969c,.5,.3),L:15,R:.66,sz:1.15,sy:.9,nose:.22,np:.55,
+ wing:[[4.6,.6],[1.0,1.1],[-2.8,4.95],[-3.9,4.95],[-3.9,.85]],wt:.14,wy:-.05,dih:-1,ht:[[-5.0,.9],[-6.6,2.8],[-7.3,2.8],[-7.2,.9]],htd:-10,hty:-.1,vt:[[-3.6,0],[-6.6,3.0],[-7.4,3.0],[-7.6,0]],vty:.45,
+ cl:3.0,ch:.65,cw:.85,cx:3.6,ne:1,er:.48,ey:0,int:[3,.75,1.0],ix:2.0,iy:-.72,belly:1,ua:[-1.8,.5,3.2]}));
+add('mig29','МіГ-29 (ЗСУ)','Авіація ЗСУ',1,'L 17.3 м · розмах 11.4 м','Двомоторний фронтовий винищувач у «цифровому» камуфляжі Повітряних сил ЗСУ.',()=>jet({M:camo(['#8b9196','#6a7075','#b0b5b9','#575c61'],'digi',3),L:17.3,R:.8,sz:1.35,sy:.78,nose:.27,np:.6,
+ wing:[[3.8,.9],[-.2,2.2],[-3.4,5.7],[-4.6,5.7],[-4.4,2.2],[-4.8,.9]],wt:.17,ht:[[-5.6,1.5],[-7.6,3.7],[-8.4,3.7],[-8.2,1.5]],vt:[[-4.6,0],[-6.8,3.0],[-7.6,3.0],[-7.8,0]],vtn:2,vtz:1.55,vtc:6,vty:.4,
+ cl:3.0,cx:5.2,ne:2,ez:.85,er:.47,ey:-.2,nac:[7,-4.8],int:[4,.85,.9],ix:.4,iy:-.6,iz:1.0,ua:[-2.5,.5,4.2]}));
+add('mirage','Mirage 2000 (ЗСУ)','Авіація ЗСУ',1,'L 14.4 м · розмах 9.1 м','Французький винищувач безхвостої схеми з дельта-крилом. Бічні напівкруглі повітрозабірники.',()=>jet({M:camo(['#8ea2b8','#6b809a','#a9b8c8'],'blob',6),L:14.4,R:.7,sz:1.15,sy:.95,nose:.28,np:.6,
+ wing:[[2.5,.8],[-3.5,4.55],[-4.2,4.55],[-5.8,.8]],wt:.14,vt:[[-2.5,0],[-5.8,3.2],[-6.6,3.2],[-7.0,0]],vty:.5,cl:2.8,cx:3.8,ne:1,er:.5,ey:0,int:[3.4,.9,.55],ix:.4,iy:-.05,iz:.85,probe:1.5,ua:[-3,.45,2.8]}));
+
+// ===== Наземна техніка =====
+add('pickup','Пікап з пусковою рейкою','Техніка',0,'L ≈5.3 м','Цивільний пікап з рейкою для запуску ракети-дрона чи крилатої ракети. Конкретну систему за іконкою не встановити.',()=>{const g=new THREE.Group(),m=mat(0x2c2f31,.4,.5);
+ g.add(extr([[-2.65,.5],[2.65,.5],[2.7,.95],[1.5,1.12],[.9,1.15],[-.6,1.15],[-2.65,1.1]],1.85,m,.08));
+ g.add(truckCab(-.6,1.65,.75,1.75,m,1.1));
+ for(const s of[1,-1])g.add(P(box(1.95,.45,.07,m),[-1.62,1.35,s*.88]));g.add(P(box(.07,.45,1.8,m),[-2.6,1.35,0]));
+ g.add(P(box(.7,.25,1.8,C.dark),[2.35,.7,0]));axles(g,[1.6,-1.65],.4,.3,1.6);
+ for(const x of[-2.2,-1.0])g.add(P(box(.08,.9,.08,C.rail),[x,1.6,0]));g.add(P(box(2.0,.07,.2,C.rail),[-1.6,2.06,0]));
+ g.add(P(cruise({L:3.0,R:.17,m:mat(0x2a2c2e,.5,.35),nose:.12,wing:[[.3,.14],[.15,.9],[-.15,.9],[-.15,.14]],wt:.03,fins:[{p:[[-1.2,.15],[-1.35,.42],[-1.48,.42],[-1.5,.15]],off:45}]}),[-1.4,2.28,0]));return g;});
+add('iskander-tel','ПУ «Іскандер-М» 9П78-1','Техніка',1,'L ≈13 м · 8×8','Самохідна пускова установка на шасі МЗКТ-7930 з двома ракетами. Стріла підйому піднята для пуску.',()=>{const g=new THREE.Group(),m=camo(['#5d6b45','#47543a','#76845a'],'blob',9,.6,.15,.45).w;
+ g.add(P(box(13,.7,2.9,m),[0,1.2,0]));g.add(truckCab(4.4,2.2,1.6,2.95,m,1.55));g.add(P(box(1.0,.6,2.6,C.glass),[5.8,2.75,0]));
+ g.add(P(extr([[-6.2,1.55],[3.8,1.55],[3.8,2.6],[-6.2,2.6]],2.8,m,.06),[0,0,0]));axles(g,[4.6,2.9,-1.6,-3.3],.68,.5,2.5);
+ const er=new THREE.Group();er.add(P(box(1.0,8.2,2.4,m),[0,4.1,0]));for(const s of[1,-1]){const r=ballistic({L:7.3,R:.46,m:mat(0x617048,.6,.15),nose:.32});r.rotation.z=PI/2;r.position.set(.75,4.2,s*.6);er.add(r);}
+ er.position.set(-5.6,2.6,0);g.add(er);return g;});
+add('himars','HIMARS M142','Техніка',1,'L 7 м · 6×6','Колісна РСЗВ: один пакет на 6 ракет GMLRS або 1 ATACMS. Модуль трохи піднятий для пуску.',()=>{const g=new THREE.Group(),m=camo(['#4f5c3b','#3e4a2f','#6a7650'],'blob',12,.6,.15,.45).w;
+ g.add(P(box(7,.5,2.3,m),[0,1.05,0]));g.add(truckCab(1.6,1.9,1.8,2.35,m,1.3));axles(g,[2.4,-.6,-2.2],.56,.45,2.0);
+ const pod=new THREE.Group();pod.add(P(box(4.1,1.0,1.15,m),[0,0,0]));for(let i=0;i<3;i++)for(let j=0;j<2;j++)pod.add(P(cylX(.17,.05,C.dark),[-2.06,(j-.5)*.45,(i-1)*.36]));
+ pod.position.set(-1.3,2.15,0);pod.rotation.z=8*D;g.add(pod);return g;});
+add('smerch','РСЗВ «Смерч» / «Торнадо-С»','Техніка',1,'L 12.1 м · 8×8','Важка реактивна система залпового вогню калібру 300 мм: пакет з 12 труб на шасі МАЗ-543.',()=>{const g=new THREE.Group(),m=camo(['#56633f','#454f33','#6d7a52'],'blob',13,.6,.15,.45).w;
+ g.add(P(box(12,.6,2.9,m),[0,1.25,0]));g.add(truckCab(3.6,2.2,1.6,2.95,m,1.55));axles(g,[4.7,3.0,-1.4,-3.1],.7,.55,2.5);
+ const pk=new THREE.Group();for(let i=0;i<4;i++)for(let j=0;j<3;j++){const t=cylX(.2,7.6,m);t.position.set(0,j*.42,(i-1.5)*.42);pk.add(t);pk.add(P(cylX(.15,.05,C.dark),[-3.82,j*.42,(i-1.5)*.42]));}
+ pk.position.set(-1.6,2.4,0);pk.rotation.z=14*D;g.add(pk);return g;});
+add('tochka-tel','ПУ ОТРК (поодинока ракета)','Техніка',0,'L ≈11 м','Колісна пускова з однією ракетою на піднятій стрілі. Тип за іконкою визначено умовно.',()=>{const g=new THREE.Group(),m=camo(['#b3a27a','#8c7d58','#cdbf96'],'blob',14,.6,.15,.45).w;
+ g.add(P(box(10.5,.6,2.7,m),[0,1.15,0]));g.add(truckCab(3.3,2,1.5,2.75,m,1.45));axles(g,[4.0,1.2,-2.2,-3.8],.62,.5,2.3);
+ const er=new THREE.Group();er.add(P(box(7.5,.35,.9,C.rail),[3.75,0,0]));const r=ballistic({L:6.4,R:.33,m:mat(0xb4a77d,.6,.1),nose:.22});r.position.set(3.9,.55,0);er.add(r);
+ er.position.set(-4.5,1.6,0);er.rotation.z=32*D;g.add(er);return g;});
+add('s300','ЗРК С-300 (ПУ 5П85)','Техніка',1,'L ≈12 м','Пускова установка зенітного ракетного комплексу з чотирма транспортно-пусковими контейнерами, піднятими для пуску.',()=>{const g=new THREE.Group(),m=camo(['#b9a77c','#97875e','#d3c79f'],'blob',15,.6,.15,.45).w;
+ g.add(P(box(12,.6,2.9,m),[0,1.25,0]));g.add(truckCab(3.8,2.1,1.6,2.95,m,1.55));axles(g,[4.7,3.0,-1.6,-3.3],.7,.55,2.5);
+ const er=new THREE.Group();for(let i=0;i<2;i++)for(let j=0;j<2;j++){const t=cylX(.4,7.3,m);t.position.set(3.65,.45+j*.85,(i-.5)*.85);er.add(t);}er.position.set(-5.5,1.6,0);er.rotation.z=72*D;g.add(er);return g;});
+add('s400','ЗРК С-400 (ПУ 5П85СМ2)','Техніка',0,'L ≈14 м','Пускова установка С-400 на сідельному тягачі: чотири ТПК у підйомному пакеті. Тип умовний.',()=>{const g=new THREE.Group(),m=camo(['#c2b38c','#9f9068','#ddd2ad'],'blob',16,.6,.15,.45).w;
+ g.add(truckCab(3.8,2.3,2.0,2.8,m,1.3));g.add(P(box(4.5,.6,2.6,m),[3.9,1.1,0]));axles(g,[5.2,3.3,2.0],.62,.5,2.4);
+ g.add(P(box(10.5,.6,2.8,m),[-3.6,1.5,0]));axles(g,[-6.5,-7.7],.55,.45,2.4);
+ const er=new THREE.Group();for(let i=0;i<2;i++)for(let j=0;j<2;j++){const t=cylX(.38,7.6,m);t.position.set(3.8,.42+j*.8,(i-.5)*.8);er.add(t);}er.position.set(-8.4,1.8,0);er.rotation.z=35*D;g.add(er);return g;});
+add('patriot','Patriot (ПУ M903)','Техніка',1,'L ≈10 м','Пускова установка ЗРК Patriot: пакет з чотирма контейнерами PAC-2/PAC-3 на причепі за тягачем HEMTT.',()=>{const g=new THREE.Group(),m=camo(['#5a6744','#46523a','#75825c'],'blob',17,.6,.15,.45).w;
+ g.add(truckCab(2.6,2.6,2.0,2.5,m,1.2));g.add(P(box(3.6,.5,2.4,m),[3.0,.95,0]));axles(g,[4.3,2.2],.6,.45,2.2);
+ g.add(P(box(7.5,.5,2.5,m),[-3.0,1.2,0]));axles(g,[-5.0,-6.1],.55,.45,2.2);
+ const er=new THREE.Group();for(let i=0;i<2;i++)for(let j=0;j<2;j++)er.add(P(box(5.6,.9,.95,m),[2.8,.45+j*.95,(i-.5)*.98]));for(let i=0;i<2;i++)for(let j=0;j<2;j++)er.add(P(box(.05,.65,.7,C.dark),[5.62,.45+j*.95,(i-.5)*.98]));
+ er.position.set(-6.4,1.5,0);er.rotation.z=38*D;g.add(er);return g;});
+
+// ===== Флот =====
+add('buyan','Ракетний корабель пр. 21631 «Буян-М»','Флот',1,'L 75 м · ширина 11 м','Малий ракетний корабель — носій «Калібрів» (УВП на 8 ракет), артустановка А-190 на носі.',()=>{const g=new THREE.Group(),gm=mat(0x8b9297,.55,.3);
+ const hull=[[-37,-5],[20,-5.5],[30,-3.8],[37.5,0],[30,3.8],[20,5.5],[-37,5]];const sh=new THREE.Shape(hull.map(p=>new THREE.Vector2(p[0],p[1])));
+ const mk=(y0,h,m)=>{const gg=new THREE.ExtrudeGeometry(sh,{depth:h,bevelEnabled:true,bevelThickness:.3,bevelSize:.3,bevelSegments:2});gg.rotateX(-PI/2);gg.translate(0,y0,0);return mesh(gg,m);};
+ g.add(mk(0,2.6,mat(0x8a3a30,.6,.2)));g.add(mk(2.6,3.4,gm));
+ g.add(P(extr([[-24,6],[12,6],[10,10.5],[-18,10.5]],8,gm,.3),[0,0,0]));g.add(P(extr([[-10,10.5],[6,10.5],[4,13.5],[-6,13.5]],6,gm,.25),[0,0,0]));
+ g.add(P(box(4,.6,4.6,C.glass),[4.8,12.6,0]));g.add(P(new THREE.Mesh(new THREE.CylinderGeometry(.4,1.4,9,4),gm),[-2,18,0]));
+ for(let i=0;i<4;i++)for(let j=0;j<2;j++)g.add(P(box(1.2,.3,1.2,C.dark),[15+i*1.5,6.1,(j-.5)*1.5]));
+ const tur=new THREE.Group();tur.add(mesh(new THREE.CylinderGeometry(1.8,2.2,1.8,20),gm));tur.add(P(cylX(.15,5,gm),[2.8,.3,0]));tur.position.set(24,6.9,0);g.add(tur);
+ g.add(P(box(2.5,1.6,2.5,gm),[-20,11.3,0]));return g;});
+add('kilo','ПЧ пр. 636.3 «Варшавянка»','Флот',1,'L 74 м · Ø 9.9 м','Дизель-електричний підводний човен — носій «Калібрів» у Чорному морі. Рубка, хрестове кормове оперення.',()=>{const g=new THREE.Group(),m=mat(0x26292b,.65,.25);
+ g.add(body(74,4.95,m,{nose:.14,np:.5,tail:.32,tailR:.06,sy:.95}));g.add(P(extr([[-6,0],[6,0],[4,7.5],[-4.5,7.5]],2.4,m,.4),[3,3.2,0]));
+ g.add(wings([[ -31,.5],[-33,5.2],[-35.5,5.2],[-35.5,.5]],.35,m));for(const s of[1,-1])g.add(fin([[-31,0],[-33.5,5],[-35.5,5],[-35.5,0]],.35,m,[0,0,0],[s>0?0:PI,0,0]));
+ g.add(P(prop(2.6,7,C.nozzle,{s:4}),[-37,0,0]));return g;});
+
+/* ---------- сцена ---------- */
+const cv=document.getElementById('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x121315);
+const pm=new THREE.PMREMGenerator(R);const env=pm.fromScene(new RoomEnvironment(),.04).texture;scene.environment=env;
+scene.add(new THREE.HemisphereLight(0xdfe6ee,0x2a2620,.55));
+const sun=new THREE.DirectionalLight(0xfff3e2,1.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;scene.add(sun,sun.target);
+const cam=new THREE.PerspectiveCamera(38,1,.1,1000);
+const ctl=new OrbitControls(cam,cv);ctl.enableDamping=true;ctl.autoRotate=true;ctl.autoRotateSpeed=1.2;
+const ground=mesh(new THREE.PlaneGeometry(1,1),new THREE.ShadowMaterial({opacity:.35}));ground.rotation.x=-PI/2;scene.add(ground);
+let grid=null;
+const man=new THREE.Group();{const mm=mat(0xffb547,.6,0);man.add(P(mesh(new THREE.CapsuleGeometry(.2,1.0,6,12),mm),[0,.7,0]));man.add(P(mesh(new THREE.SphereGeometry(.13,16,12),mm),[0,1.66,0]));}man.visible=false;scene.add(man);
+
+function build(it){ctx.spin=[];const g=it.build();g.userData.spin=ctx.spin;g.traverse(o=>{if(o.isMesh)o.userData.baseMat=o.material;});return g;}
+let cur=-1,wire=false;
+function fit(g,camera,controls,dir=new THREE.Vector3(.95,.5,1.15)){
+ const b=new THREE.Box3().setFromObject(g),s=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3());
+ const d=Math.max(s.x,s.y*1.3,s.z);camera.near=d/200;camera.far=d*60;camera.position.copy(c).add(dir.clone().normalize().multiplyScalar(d*(controls?1.7:1.75)));camera.updateProjectionMatrix();
+ if(controls){controls.target.copy(c);controls.minDistance=d*.3;controls.maxDistance=d*6;}else camera.lookAt(c);return{b,s,c,d};}
+function show(i){
+ i=(i+items.length)%items.length;const it=items[i];
+ if(cur>=0&&items[cur].g)scene.remove(items[cur].g);cur=i;
+ if(!it.g)it.g=build(it);scene.add(it.g);setWire(wire);
+ // вирівнюємо по землі
+ const {b,c,d}=fit(it.g,cam,ctl);const gy=b.min.y-(it.cat==='Техніка'||it.cat==='Флот'?0:d*.08);
+ ground.scale.set(d*6,d*6,1);ground.position.set(c.x,gy,c.z);
+ if(grid)scene.remove(grid);const st=d>20?5:d>6?1:.25;const n=Math.ceil(d*3/st);grid=new THREE.GridHelper(n*st,n,0x3a3d42,0x24262a);grid.position.set(c.x,gy+.001,c.z);scene.add(grid);
+ const sc=sun.shadow.camera;sc.left=sc.bottom=-d;sc.right=sc.top=d;sc.near=.1;sc.far=d*8;sc.updateProjectionMatrix();sun.position.copy(c).add(new THREE.Vector3(d*.6,d*2,d*.9));sun.target.position.copy(c);
+ man.position.set(b.min.x-.6,gy,b.max.z+.6);
+ document.getElementById('hk').textContent=it.cat;
+ document.getElementById('hn').innerHTML=it.name+(it.sure?'':'<span class="q">? тип умовний</span>');
+ document.getElementById('hd').textContent=it.dims;document.getElementById('hnote').textContent=it.note;
+ document.querySelectorAll('.it').forEach(e=>e.classList.toggle('on',+e.dataset.i===i));
+ const el=document.querySelector('.it.on');if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'});
+ history.replaceState(null,'','#'+it.id);
+}
+const wireMat=new THREE.MeshBasicMaterial({color:0xffb547,wireframe:true});
+function setWire(v){wire=v;const it=items[cur];if(it&&it.g)it.g.traverse(o=>{if(o.isMesh)o.material=v?wireMat:o.userData.baseMat;});}
+
+/* ---------- UI ---------- */
+const cats=['Усі',...new Set(items.map(i=>i.cat))];let fcat='Усі';
+const F=document.getElementById('filters'),Ls=document.getElementById('list');
+cats.forEach(c=>{const b=document.createElement('button');b.textContent=c;b.onclick=()=>{fcat=c;F.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));Ls.querySelectorAll('.it').forEach(e=>e.style.display=(c==='Усі'||items[+e.dataset.i].cat===c)?'':'none');};if(c==='Усі')b.classList.add('on');F.appendChild(b);});
+items.forEach((it,i)=>{const b=document.createElement('button');b.className='it';b.dataset.i=i;b.innerHTML=`<img class="th" alt=""><div class="nm">${it.name}${it.sure?'':' <i>?</i>'}</div>`;b.onclick=()=>show(i);Ls.appendChild(b);it.el=b;});
+const tg=(id,f)=>{const b=document.getElementById(id);b.onclick=()=>{b.classList.toggle('on');f(b.classList.contains('on'));};};
+tg('bRot',v=>ctl.autoRotate=v);tg('bMan',v=>man.visible=v);tg('bWire',v=>setWire(v));
+document.getElementById('bPrev').onclick=()=>show(cur-1);document.getElementById('bNext').onclick=()=>show(cur+1);
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1);});
+
+function resize(){const r=cv.parentElement.getBoundingClientRect();R.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+const start=Math.max(0,items.findIndex(i=>'#'+i.id===location.hash));show(start);document.getElementById('load').remove();
+const clock=new THREE.Clock();
+R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);ctl.update();const it=items[cur];if(it&&it.g)for(const s of it.g.userData.spin)s.o.rotation.x+=s.s*dt;R.render(scene,cam);});
+
+/* ---------- мініатюри ---------- */
+const TW=240,TH=180,RT=new THREE.WebGLRenderTarget(TW,TH,{samples:4,colorSpace:THREE.SRGBColorSpace});
+const ts=new THREE.Scene();ts.background=new THREE.Color(0x1d1f22);ts.environment=env;ts.add(new THREE.HemisphereLight(0xdfe6ee,0x2a2620,.6));const tsun=new THREE.DirectionalLight(0xfff3e2,1.6);tsun.position.set(1,2,1.2);ts.add(tsun);
+const px=new Uint8Array(TW*TH*4),tcv=document.createElement('canvas');tcv.width=TW;tcv.height=TH;const tx=tcv.getContext('2d'),tid=tx.createImageData(TW,TH);
+function snap(){R.setRenderTarget(RT);R.render(ts,tc);R.readRenderTargetPixels(RT,0,0,TW,TH,px);R.setRenderTarget(null);
+ for(let y=0;y<TH;y++)tid.data.set(px.subarray((TH-1-y)*TW*4,(TH-y)*TW*4),y*TW*4);tx.putImageData(tid,0,0);return tcv.toDataURL('image/jpeg',.85);}
+const tc=new THREE.PerspectiveCamera(32,4/3,.1,1000);
+let ti=0;function thumbStep(){const t0=performance.now();while(ti<items.length&&performance.now()-t0<30){const it=items[ti];const cl=build(it);
+ ts.add(cl);fit(cl,tc,null,new THREE.Vector3(.9,.75,1.1));tc.position.sub(tc.position.clone().sub(new THREE.Box3().setFromObject(cl).getCenter(new THREE.Vector3())).multiplyScalar(.12));it.el.querySelector('img').src=snap();ts.remove(cl);ti++;}
+ if(ti<items.length)setTimeout(thumbStep,0);}
+setTimeout(thumbStep,50);
+window.__items=items;window.__show=show;
+</script>
+</body>
+</html>
